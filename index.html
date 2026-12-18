@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Control d'hores extres</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2430;--mut:#6b7686;--line:#e3e7ee;--pos:#0a7d4f;--neg:#c0392b;--acc:#2456d6;--warn:#fff6dc}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0;flex:1}main{max-width:1100px;margin:0 auto;padding:18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card .l{color:var(--mut);font-size:12px}.card .v{font-size:26px;font-weight:650;margin-top:2px}.card .s{color:var(--mut);font-size:12px}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+select,input,button{font:inherit;border:1px solid var(--line);border-radius:7px;padding:6px 9px;background:#fff;color:var(--ink)}
+button{cursor:pointer}button.p{background:var(--acc);color:#fff;border-color:var(--acc)}
+#lock{max-width:340px;margin:12vh auto;text-align:center}#lock input{width:100%;margin:10px 0}
+#err{color:var(--neg);min-height:1.3em}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.chart{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:16px}
+.chart svg{width:100%;height:150px;display:block}.chart text{font-size:10px;fill:var(--mut)}
+.chart rect{cursor:pointer}.chart rect:hover{opacity:.75}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line)}
+th,td{padding:5px 8px;text-align:left;border-bottom:1px solid var(--line)}th{background:#f0f2f6;font-size:12px;color:var(--mut)}
+td input{width:62px;padding:3px 5px}td input.l{width:48px}
+tr.miss td{background:var(--warn)}tr.rec td{background:#fde9e7}tr.lli td{background:#e6f1ff}
+td.n{font-variant-numeric:tabular-nums;font-weight:600}.tag{font-size:11px;color:var(--mut)}
+tfoot td{font-weight:650;background:#f0f2f6}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:16px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div id="lock">
+  <h1>Control d'hores</h1>
+  <p class="tag">Les dades estan xifrades. Introdueix la contrasenya.</p>
+  <input id="pw" type="password" placeholder="Contrasenya" autocomplete="current-password">
+  <button class="p" id="go">Obrir</button><div id="err"></div>
+</div>
+<div id="app" class="hide">
+<header>
+  <h1>Control d'hores extres</h1>
+  <select id="year"></select>
+  <span class="tag" id="upd"></span>
+  <button id="bk">Exportar canvis</button>
+  <button id="lockbtn">Bloquejar</button>
+</header>
+<main>
+  <div class="cards" id="cards"></div>
+  <div class="box">
+    <b>Planificador de recuperació</b>
+    <div class="row" style="margin:8px 0 0">
+      <label>Dies de recuperació (6h/dia) <input id="plan" type="number" min="0" step="0.5" value="1" style="width:70px"></label>
+      <span id="planOut"></span>
+    </div>
+  </div>
+  <div class="chart"><svg id="chart" viewBox="0 0 720 150" preserveAspectRatio="none"></svg></div>
+  <div class="row"><b id="mt"></b><span class="tag">Fila groga = dia laborable sense fitxatge (marca'l com a vacances/festiu, recuperat o lliure elecció). Els canvis es guarden en aquest navegador.</span></div>
+  <table>
+    <thead><tr><th>Data</th><th>Dia</th><th>Entrada</th><th>Sortida</th><th>Dinar (h)</th><th>Tipus</th><th>Extra</th></tr></thead>
+    <tbody id="rows"></tbody><tfoot id="foot"></tfoot>
+  </table>
+</main>
+</div>
+<script type="module">
+import { decryptJSON } from './crypto.mjs';
+import { dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs';
+const $ = id => document.getElementById(id);
+const MESOS = ['Gener','Febrer','Març','Abril','Maig','Juny','Juliol','Agost','Setembre','Octubre','Novembre','Desembre'];
+const DIES = ['Dg','Dl','Dt','Dc','Dj','Dv','Ds'];
+const OV = 'ho-overrides';
+let data, overrides = JSON.parse(localStorage.getItem(OV) || '{}'), year, month = new Date().getMonth();
+const TODAY = new Date().toISOString().slice(0, 10);
+const save = () => localStorage.setItem(OV, JSON.stringify(overrides));
+const cls = v => v > 0.001 ? 'pos' : v < -0.001 ? 'neg' : '';
+const sgn = v => (v > 0.001 ? '+' : '') + fmtH(v);
+
+async function unlock() {
+  $('err').textContent = '';
+  try {
+    const box = await (await fetch('data.enc.json?' + Date.now())).json();
+    data = await decryptJSON(box, $('pw').value);
+  } catch (e) { $('err').textContent = 'Contrasenya incorrecta o dades no disponibles.'; return; }
+  $('lock').classList.add('hide'); $('app').classList.remove('hide');
+  const ys = [...new Set(Object.keys(data.days).map(k => +k.slice(0, 4)))].sort();
+  year = ys.includes(new Date().getFullYear()) ? new Date().getFullYear() : ys.at(-1);
+  $('year').innerHTML = ys.map(y => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('');
+  $('upd').textContent = 'Sync: ' + new Date(data.updated).toLocaleString('ca');
+  render();
+}
+$('go').onclick = unlock; $('pw').onkeydown = e => e.key === 'Enter' && unlock();
+$('year').onchange = e => { year = +e.target.value; render(); };
+$('lockbtn').onclick = () => location.reload();
+$('plan').oninput = () => cards();
+$('bk').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(overrides, null, 1)], { type: 'application/json' }));
+  a.download = 'canvis-hores.json'; a.click();
+};
+
+const days = () => merged(data, overrides);
+function monthCredit(ds, y, m) {
+  let t = 0; const p = `${y}-${String(m + 1).padStart(2, '0')}`;
+  for (const [k, d] of Object.entries(ds)) if (k.startsWith(p)) t += dayCredit(d, data.std);
+  return t;
+}
+function cards() {
+  const ds = days(), bal = balance(data, ds), used = freeUsed(data, ds, year), allow = data.allowance[year] ?? 0;
+  const mc = monthCredit(ds, year, month), plan = +$('plan').value || 0, left = bal - plan * data.std;
+  $('cards').innerHTML = `
+   <div class="card"><div class="l">Saldo d'hores extres</div><div class="v ${cls(bal)}">${fmtH(bal)}</div><div class="s">≈ ${(bal / data.std).toFixed(1)} dies de ${data.std}h per recuperar</div></div>
+   <div class="card"><div class="l">${MESOS[month]} ${year}</div><div class="v ${cls(mc)}">${sgn(mc)}</div><div class="s">balanç del mes</div></div>
+   <div class="card"><div class="l">Festius que no descompten ${year}</div><div class="v">${fmtH(allow - used)}</div><div class="s">gastades ${fmtH(used)} de ${fmtH(allow)}</div></div>`;
+  $('planOut').innerHTML = `Saldo després: <b class="${cls(left)}">${fmtH(left)}</b>${left < 0 ? ' (no hi ha prou extres)' : ''}`;
+}
+function chart(ds) {
+  const v = MESOS.map((_, m) => monthCredit(ds, year, m)), mx = Math.max(6, ...v.map(Math.abs));
+  const W = 720, H = 150, mid = H / 2 - 6, bw = W / 12;
+  $('chart').innerHTML = `<line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="#ccd3de"/>` + v.map((x, i) => {
+    const h = Math.abs(x) / mx * (mid - 12), y = x >= 0 ? mid - h : mid;
+    return `<rect data-m="${i}" x="${i * bw + 8}" y="${y}" width="${bw - 16}" height="${Math.max(h, .5)}" fill="${x >= 0 ? '#0a7d4f' : '#c0392b'}" opacity="${i === month ? 1 : .55}"><title>${MESOS[i]}: ${fmtH(x)}</title></rect>
+    <text x="${i * bw + bw / 2}" y="${H - 3}" text-anchor="middle">${MESOS[i].slice(0, 3)}</text>`;
+  }).join('');
+  $('chart').querySelectorAll('rect').forEach(r => r.onclick = () => { month = +r.dataset.m; render(); });
+}
+const TYPES = [['', 'Treball'], ['vacances', 'Vacances/festiu'], ['recuperat', 'Recuperat (−6h)'], ['lliure', 'Lliure elecció']];
+function table(ds) {
+  const n = new Date(year, month + 1, 0).getDate(); let html = '', tot = 0;
+  for (let d = 1; d <= n; d++) {
+    const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`, wd = new Date(year, month, d).getDay();
+    const r = ds[key]; if ((wd === 0 || wd === 6) && !r) continue;
+    const cr = r ? dayCredit(r, data.std) : 0; tot += cr;
+    const typ = r?.type || '', miss = !r && key <= TODAY;
+    const c = miss ? 'miss' : typ === 'recuperat' ? 'rec' : typ === 'lliure' ? 'lli' : '';
+    html += `<tr class="${c}" data-k="${key}"><td>${String(d).padStart(2, '0')}/${String(month + 1).padStart(2, '0')}</td><td>${DIES[wd]}</td>
+     <td><input data-f="in" value="${r && r.in != null && !typ ? hhmm(r.in) : ''}" placeholder="--:--"></td>
+     <td><input data-f="out" value="${r && r.out != null && !typ ? hhmm(r.out) : ''}" placeholder="--:--"></td>
+     <td><input class="l" data-f="lunch" value="${r?.lunch ? +r.lunch.toFixed(2) : ''}" placeholder="0"></td>
+     <td><select data-f="type">${TYPES.map(([v, t]) => `<option value="${v}" ${v === typ ? 'selected' : ''}>${t}</option>`).join('')}</select> ${r?.src === 'holded' ? '<span class="tag">Holded</span>' : ''}</td>
+     <td class="n ${cls(cr)}">${r || typ ? sgn(cr) : ''}</td></tr>`;
+  }
+  $('rows').innerHTML = html;
+  $('foot').innerHTML = `<tr><td colspan="6">Total ${MESOS[month]}</td><td class="n ${cls(tot)}">${sgn(tot)}</td></tr>`;
+  $('mt').textContent = MESOS[month] + ' ' + year;
+  $('rows').querySelectorAll('tr').forEach(tr => tr.querySelectorAll('input,select').forEach(el => el.onchange = () => {
+    const k = tr.dataset.k, g = f => tr.querySelector(`[data-f=${f}]`).value, base = ds[k] || {};
+    const o = { ...(overrides[k] || {}) }, type = g('type');
+    if (type) { o.type = type; o.src = 'manual'; }
+    else { delete o.type; o.in = parseHM(g('in')) ?? base.in ?? 0; o.out = parseHM(g('out')) ?? base.out ?? 0; o.lunch = parseFloat(g('lunch').replace(',', '.')) || 0; o.src = 'manual'; }
+    overrides[k] = o; save(); render();
+  }));
+}
+function render() { const ds = days(); cards(); chart(ds); table(ds); }
+</script>
+</body>
+</html>

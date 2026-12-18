@@ -1,0 +1,33 @@
+name: Sincronitza Holded
+on:
+  schedule:
+    - cron: '17 6,12,18 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      full:
+        description: 'Sincronitza des de gener 2026'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Sync
+        env:
+          HOLDED_API_KEY: ${{ secrets.HOLDED_API_KEY }}
+          DATA_PASSPHRASE: ${{ secrets.DATA_PASSPHRASE }}
+          EMPLOYEE_NAME: Oscar Espinosa Casamayor
+          EMPLOYEE_ID: ${{ vars.EMPLOYEE_ID }}
+          FULL: ${{ inputs.full && '1' || '' }}
+        run: node tools/sync.mjs
+      - name: Commit
+        run: |
+          git config user.name "holded-sync"
+          git config user.email "holded-sync@users.noreply.github.com"
+          git add data.enc.json
+          git diff --cached --quiet || (git commit -m "Sync Holded" && git push)
