@@ -59,7 +59,6 @@ table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
 </header>
 <main>
   <div class="cards" id="cards"></div>
-  <details class="box" id="vacbox"></details>
   <div class="box">
     <b>Planificador de recuperació</b>
     <div class="row" style="margin:8px 0 0">
@@ -76,7 +75,7 @@ table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
 </div>
 <script type="module">
 import { decryptJSON } from './crypto.mjs';
-import { absKind, FESTIUS, dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs';
+import { dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs';
 const $ = id => document.getElementById(id);
 const MESOS = ['Gener','Febrer','Març','Abril','Maig','Juny','Juliol','Agost','Setembre','Octubre','Novembre','Desembre'];
 const DIES = ['Dg','Dl','Dt','Dc','Dj','Dv','Ds'];
@@ -133,17 +132,10 @@ function cards() {
   const carry0 = balance(data, ds, (year - 1) + '-12-31');
   const used = freeUsed(data, ds, year), avail = poolAvail(ds, year), carry = avail - poolAllow(year);
   let vPlan = 0; for (const [k, d] of Object.entries(ds)) if (+k.slice(0, 4) === year && (d.type === 'vacances' || d.type === 'lliure') && (k > TODAY || d.absStatus === 'pending')) vPlan += d.frac ?? 1;
-  const lst = Object.entries(ds).filter(([k, d]) => +k.slice(0, 4) === year && d.abs && absKind(d.absName) === 'vacances').sort(([a], [b]) => a < b ? -1 : 1);
-  const fest = lst.filter(([, d]) => d.type === 'festiu').length, rest = lst.filter(([k, d]) => d.type !== 'festiu' && !FESTIUS.has(k));
   $('cards').innerHTML = `
    <div class="card"><div class="l">Hores extres pendents de gaudir (${year})</div><div class="v ${cls(bal)}">${fmtH(bal)}</div><div class="s"><b>${n(bal / data.std)} dies</b> de ${data.std}h per demanar<br>${year}: ${sgn(bal - carry0)} · de l'any anterior: ${fmtH(carry0)}</div></div>
-   <div class="card"><div class="l">Dies de vacances pendents (${year})</div><div class="v">${n(avail - used)}</div><div class="s">de ${n(avail)} dies (<input id="vacA" type="number" step="0.5" value="${poolAllow(year)}" style="width:50px">${carry ? ' + ' + n(carry) + ' de l\'any anterior' : ''}): gastats ${n(used - vPlan)} · planificats ${n(vPlan)}${fest ? ' · ' + fest + ' festius fixos a part' : ''}<br>els no gastats passen a l'any següent</div></div>
+   <div class="card"><div class="l">Dies de vacances pendents (${year})</div><div class="v">${n(avail - used)}</div><div class="s">de ${n(avail)} dies (<input id="vacA" type="number" step="0.5" value="${poolAllow(year)}" style="width:50px">${carry ? ' + ' + n(carry) + ' de l\'any anterior' : ''}): gastats ${n(used - vPlan)} · planificats ${n(vPlan)}<br>els no gastats passen a l'any següent</div></div>
    <div class="card"><div class="l">${MESOS[month]} ${year}</div><div class="v ${cls(mc)}">${sgn(mc)}</div><div class="s">extres del mes</div></div>`;
-  $('vacbox').hidden = !rest.length;
-  $('vacbox').innerHTML = `<summary><b>Revisa ${rest.length} dies de Vacaciones</b> que no sé si són festius fixos de l'empresa</summary>
-   <p class="tag">Els festius nacionals ja els he descomptat sols. Si algun d'aquests és un festiu local fix, marca'l i no gastarà dels teus ${n(poolAllow(year))} dies.</p>
-   <div style="display:flex;flex-wrap:wrap;gap:4px 16px">${rest.map(([k]) => `<label style="white-space:nowrap"><input type="checkbox" data-k="${k}"> ${DIES[new Date(k).getUTCDay()]} ${k.slice(8)}/${k.slice(5, 7)}</label>`).join('')}</div>`;
-  $('vacbox').querySelectorAll('input').forEach(c => c.onchange = () => { overrides[c.dataset.k] = { ...(overrides[c.dataset.k] || {}), type: 'festiu', src: 'manual' }; save(); render(); });
   $('vacA').onchange = e => { cfg.vac[year] = +e.target.value || 0; saveCfg(); render(); };
   $('planOut').innerHTML = `Saldo després: <b class="${cls(left)}">${fmtH(left)}</b>${left < 0 ? ' (no hi ha prou extres)' : ''}`;
 }

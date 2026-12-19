@@ -16,9 +16,6 @@ export const dayCredit = (d, std = 6) => {
   if (d.in === 0 && d.out === 0 && d.worked == null) return -std; // Excel: 0:00-0:00 = dia recuperat
   return w - std;
 };
-// Festius fixos (nacionals/autonòmics típics, dies laborables). Els pots marcar/desmarcar al panell de vacances.
-export const FESTIUS = new Set(['2026-01-01','2026-01-06','2026-04-03','2026-04-06','2026-05-01','2026-06-24','2026-09-11','2026-10-12','2026-12-08','2026-12-25',
-  '2027-01-01','2027-01-06','2027-03-26','2027-03-29','2027-06-24','2027-10-12','2027-12-08']);
 export const merged = (data, overrides = {}) => {
   const out = {};
   for (const [k, v] of Object.entries(data.days)) out[k] = { ...v };
@@ -26,7 +23,7 @@ export const merged = (data, overrides = {}) => {
     if (a.s === 'rejected' || a.s === 'cancelled') continue;
     if (overrides[k]?.noabs) continue;
     const kind = absKind(a.n);
-    out[k] = { ...(out[k] || {}), type: kind === 'vacances' && FESTIUS.has(k) ? 'festiu' : kind, frac: a.f ?? 1, absName: a.n, absStatus: a.s, abs: true };
+    out[k] = { ...(out[k] || {}), type: kind, frac: a.f ?? 1, absName: a.n, absStatus: a.s, abs: true };
   }
   // Anys sincronitzats amb Holded: un dia «recuperat» de l'Excel (0:00-0:00) sense permís a Holded no compta.
   for (const [k, d] of Object.entries(out)) if ((data.absYears || []).includes(+k.slice(0, 4)) && d.in === 0 && d.out === 0 && !d.abs && !d.type && !overrides[k]) d.legacyRec = true;
