@@ -83,6 +83,10 @@ if (employeeId) {
       cnt[it.time_off_type_name] = (cnt[it.time_off_type_name] || 0) + list.length;
       if (!single && Math.abs(wd - nd) > 0.01) console.log(`Av\u00eds: ${it.time_off_type_name} ${a}..${b}: ${wd} dies laborables vs ${nd} dies a Holded (festius pel mig?)`);
     }
+    const hist = {}; for (const it of ta.rows) { if (it.status === 'rejected' || it.status === 'cancelled') continue; const key = `${it.time_off_type_name}|${it.status}|${it.days}d`; hist[key] = (hist[key] || 0) + 1; }
+    console.log('Peticions (tipus|estat|dies: quantitat):', JSON.stringify(hist));
+    const wa = await all('/employees/time-offs', { start_date_from: '2026-01-01', start_date_to: '2027-12-31', limit: 200 });
+    if (wa.status === 200) { const wh = {}; for (const it of wa.rows) if (!it.employee_id) { const key = `${it.time_off_type_name}|${it.days}d`; wh[key] = (wh[key] || 0) + 1; } console.log('Peticions de centre (sense empleat):', JSON.stringify(wh), 'total llegides', wa.rows.length); } else console.log('time-offs globals ->', wa.status, wa.err);
     data.abs = abs; data.absYears = [2026, 2027];
     console.log('Absències sincronitzades:', JSON.stringify(cnt));
   }
