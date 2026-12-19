@@ -83,7 +83,7 @@ const OV = 'ho-overrides';
 let data, overrides = JSON.parse(localStorage.getItem(OV) || '{}'), year, month = new Date().getMonth();
 const TODAY = new Date().toISOString().slice(0, 10);
 const CFG = 'ho-cfg', cfg = JSON.parse(localStorage.getItem(CFG) || '{}');
-cfg.vac ||= {};
+cfg.vac ||= {}; cfg.tol ??= 0;
 const saveCfg = () => localStorage.setItem(CFG, JSON.stringify(cfg));
 const poolAllow = y => cfg.vac[y] ?? data.allowance[y] ?? data.allowance[y - 1] ?? 23;
 const poolAvail = (ds, y) => poolAllow(y) + (y > 2025 ? poolAvail(ds, y - 1) - freeUsed(data, ds, y - 1) : 0);
@@ -109,7 +109,7 @@ $('go').onclick = unlock; $('pw').onkeydown = e => e.key === 'Enter' && unlock()
 $('year').onchange = e => { year = +e.target.value; render(); };
 $('csv').onclick = () => {
   const ds = days(), L = ['Data;Entrada;Sortida;Dinar;Tipus;Absència Holded;Extres (h)'];
-  for (const [k, d] of Object.entries(ds).sort()) if (+k.slice(0, 4) === year) L.push([k, d.in != null ? hhmm(d.in) : '', d.out != null ? hhmm(d.out) : '', d.lunch || '', d.type || '', d.absName || '', dayCredit(d, data.std).toFixed(2).replace('.', ',')].join(';'));
+  for (const [k, d] of Object.entries(ds).sort()) if (+k.slice(0, 4) === year) L.push([k, d.in != null ? hhmm(d.in) : '', d.out != null ? hhmm(d.out) : '', d.lunch || '', d.type || '', d.absName || '', dayCredit(d, data.std, data.tol).toFixed(2).replace('.', ',')].join(';'));
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + L.join('\n')], { type: 'text/csv' })); a.download = `hores-${year}.csv`; a.click();
 };
 $('lockbtn').onclick = () => location.reload();
@@ -123,19 +123,21 @@ $('bk').onclick = () => {
 const days = () => merged(data, overrides);
 function monthCredit(ds, y, m) {
   let t = 0; const p = `${y}-${String(m + 1).padStart(2, '0')}`;
-  for (const [k, d] of Object.entries(ds)) if (k.startsWith(p)) t += dayCredit(d, data.std);
+  for (const [k, d] of Object.entries(ds)) if (k.startsWith(p)) t += dayCredit(d, data.std, data.tol);
   return t;
 }
 function cards() {
+  data.tol = cfg.tol / 60;
   const ds = days(), end = year + '-12-31', n = x => +x.toFixed(2);
   const bal = balance(data, ds, end), mc = monthCredit(ds, year, month), plan = +$('plan').value || 0, left = bal - plan * data.std;
   const carry0 = balance(data, ds, (year - 1) + '-12-31');
   const used = freeUsed(data, ds, year), avail = poolAvail(ds, year), carry = avail - poolAllow(year);
   let vPlan = 0; for (const [k, d] of Object.entries(ds)) if (+k.slice(0, 4) === year && (d.type === 'vacances' || d.type === 'lliure') && (k > TODAY || d.absStatus === 'pending')) vPlan += d.frac ?? 1;
   $('cards').innerHTML = `
-   <div class="card"><div class="l">Hores extres pendents de gaudir (${year})</div><div class="v ${cls(bal)}">${fmtH(bal)}</div><div class="s"><b>${n(bal / data.std)} dies</b> de ${data.std}h per demanar<br>${year}: ${sgn(bal - carry0)} · de l'any anterior: ${fmtH(carry0)}</div></div>
+   <div class="card"><div class="l">Hores extres pendents de gaudir (${year})</div><div class="v ${cls(bal)}">${fmtH(bal)}</div><div class="s"><b>${n(bal / data.std)} dies</b> de ${data.std}h per demanar<br>${year}: ${sgn(bal - carry0)} · de l'any anterior: ${fmtH(carry0)}<br>No comptar diferències de menys de <input id="tol" type="number" min="0" step="5" value="${cfg.tol}" style="width:50px"> min per dia</div></div>
    <div class="card"><div class="l">Dies de vacances pendents (${year})</div><div class="v">${n(avail - used)}</div><div class="s">de ${n(avail)} dies (<input id="vacA" type="number" step="0.5" value="${poolAllow(year)}" style="width:50px">${carry ? ' + ' + n(carry) + ' de l\'any anterior' : ''}): gastats ${n(used - vPlan)} · planificats ${n(vPlan)}<br>els no gastats passen a l'any següent</div></div>
    <div class="card"><div class="l">${MESOS[month]} ${year}</div><div class="v ${cls(mc)}">${sgn(mc)}</div><div class="s">extres del mes</div></div>`;
+  $('tol').onchange = e => { cfg.tol = Math.max(0, +e.target.value || 0); saveCfg(); render(); };
   $('vacA').onchange = e => { cfg.vac[year] = +e.target.value || 0; saveCfg(); render(); };
   $('planOut').innerHTML = `Saldo després: <b class="${cls(left)}">${fmtH(left)}</b>${left < 0 ? ' (no hi ha prou extres)' : ''}`;
 }
@@ -167,7 +169,7 @@ function table(ds) {
   $('weeks').innerHTML = weeks.map((w, wi) => {
     let wt = 0;
     const rows = w.days.map(({ d, key, wd }) => {
-      const r = ds[key], cr = r ? dayCredit(r, data.std) : 0; wt += cr;
+      const r = ds[key], cr = r ? dayCredit(r, data.std, data.tol) : 0; wt += cr;
       const typ = r?.type || '', miss = !r && key <= TODAY;
       const c = miss ? 'miss' : typ === 'recuperat' || typ === 'permis' ? 'rec' : typ === 'lliure' || typ === 'vacances' ? 'lli' : typ === 'altres' || typ === 'festiu' ? 'alt' : '';
       return `<tr class="${c}" data-k="${key}"><td>${DIES[wd]}</td><td>${pad(d)}/${pad(month + 1)}</td>

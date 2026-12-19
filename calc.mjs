@@ -8,13 +8,13 @@ export const absKind = name => {
   return 'altres';                                          // malaltia, paternitat, metge, trasllat...: no resten res
 };
 const workedOf = d => d.worked != null ? d.worked : (d.in != null && d.out != null ? Math.max(0, d.out - d.in - (d.lunch || 0)) : 0);
-export const dayCredit = (d, std = 6) => {
+export const dayCredit = (d, std = 6, tol = 0) => {
   if (!d || d.type === 'festiu' || d.legacyRec) return 0;
   const w = workedOf(d), frac = d.frac ?? 1;
   if (d.type === 'permis' || d.type === 'recuperat') return frac >= 1 ? -std : (w > 0 ? w - std : -std * frac); // dia sencer de permís: resta std h (s'ignora un possible fitxatge)
   if (d.type === 'vacances' || d.type === 'lliure' || d.type === 'altres') return frac < 1 ? (w > 0 ? w - std * (1 - frac) : 0) : 0;
   if (d.in === 0 && d.out === 0 && d.worked == null) return -std; // Excel: 0:00-0:00 = dia recuperat
-  return w - std;
+  const c = w - std; return Math.abs(c) <= tol + 1e-9 ? 0 : c; // tolerància: diferències petites no compten
 };
 export const merged = (data, overrides = {}) => {
   const out = {};
@@ -32,7 +32,7 @@ export const merged = (data, overrides = {}) => {
 };
 export const balance = (data, days, upTo = '9999-12-31') => {
   let t = data.opening || 0;
-  for (const [k, d] of Object.entries(days)) if (k <= upTo) t += dayCredit(d, data.std);
+  for (const [k, d] of Object.entries(days)) if (k <= upTo) t += dayCredit(d, data.std, data.tol || 0);
   return t;
 };
 // Dies a triar / vacances gastats (en DIES). Si l'any ve de Holded (absències sincronitzades) no s'usa l'entrada manual de l'Excel.
