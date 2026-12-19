@@ -14,7 +14,7 @@ async function api(path, params = {}) {
 }
 const list = b => Array.isArray(b) ? b : (b?.items ?? b?.data ?? b?.employees ?? b?.times ?? []);
 
-if (process.env.DIAG) { const d = await fetch('https://api.holded.com/api/invoicing/v1/contacts?page=1', { headers: { key: KEY } }); console.log('diag: longitud clau', KEY.length, 'invoicing ->', d.status); }
+if (process.env.DIAG) { const d = await fetch('https://api.holded.com/api/invoicing/v1/contacts?page=1', { headers: { key: KEY } }); console.log('diag: longitud clau', KEY.length, 'invoicing ->', d.status, 'hex:', /^[0-9a-f]+$/i.test(KEY), 'alfanum:', /^[A-Za-z0-9]+$/.test(KEY), 'espais/simbols:', /[^A-Za-z0-9]/.test(KEY), 'punts:', (KEY.match(/\./g)||[]).length); }
 let employeeId = process.env.EMPLOYEE_ID;
 if (!employeeId) {
   let cursor, found = [], n = 0;
@@ -76,6 +76,7 @@ for (const [date, ss] of Object.entries(byDay)) {
 data.updated = new Date().toISOString();
 writeFileSync('data.enc.json', JSON.stringify(await encryptJSON(data, PASS)));
 console.log(`Sincronitzats ${n} dies des de ${since}.`);
+
 
 
 
