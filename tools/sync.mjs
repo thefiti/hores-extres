@@ -8,7 +8,8 @@ const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toL
 async function api(path, params = {}) {
   const u = new URL(BASE + path); for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   const r = await fetch(u, { headers: { key: KEY, accept: 'application/json' } });
-  const txt = await r.text(); let body = null; try { body = JSON.parse(txt); } catch {}\n  return { status: r.status, body: r.ok ? body : null, err: r.ok ? '' : txt.slice(0, 200) };
+  const txt = await r.text(); let body = null; try { body = JSON.parse(txt); } catch {}
+  return { status: r.status, body: r.ok ? body : null, err: r.ok ? '' : txt.slice(0, 200) };
 }
 const list = b => Array.isArray(b) ? b : (b?.items ?? b?.data ?? b?.employees ?? b?.times ?? []);
 
@@ -73,4 +74,5 @@ for (const [date, ss] of Object.entries(byDay)) {
 data.updated = new Date().toISOString();
 writeFileSync('data.enc.json', JSON.stringify(await encryptJSON(data, PASS)));
 console.log(`Sincronitzats ${n} dies des de ${since}.`);
+
 
