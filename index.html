@@ -148,7 +148,7 @@ function chart(ds) {
   }).join('');
   $('chart').querySelectorAll('rect').forEach(r => r.onclick = () => { month = +r.dataset.m; render(); });
 }
-const TYPES = [['', 'Treball'], ['vacances', 'Vacaciones (resta un dia)'], ['permis', 'Permís que no descompta (−6h extres)'], ['altres', 'Altres absències (0h)']];
+const TYPES = [['', 'Treball'], ['vacances', 'Vacaciones (resta un dia)'], ['permis', 'Permís que no descompta (−6h extres)'], ['altres', 'Altres absències (0h)'], ['festiu', 'Festiu (no resta res)']];
 let S = localStorage.getItem('ho-sign') === 'excel' ? -1 : 1;
 const sg = v => sgn(S * v), cs = v => cls(S * v);
 function table(ds) {
@@ -168,7 +168,7 @@ function table(ds) {
     const rows = w.days.map(({ d, key, wd }) => {
       const r = ds[key], cr = r ? dayCredit(r, data.std) : 0; wt += cr;
       const typ = r?.type || '', miss = !r && key <= TODAY;
-      const c = miss ? 'miss' : typ === 'recuperat' || typ === 'permis' ? 'rec' : typ === 'lliure' || typ === 'vacances' ? 'lli' : typ === 'altres' ? 'alt' : '';
+      const c = miss ? 'miss' : typ === 'recuperat' || typ === 'permis' ? 'rec' : typ === 'lliure' || typ === 'vacances' ? 'lli' : typ === 'altres' || typ === 'festiu' ? 'alt' : '';
       return `<tr class="${c}" data-k="${key}"><td>${DIES[wd]}</td><td>${pad(d)}/${pad(month + 1)}</td>
        <td><input data-f="in" value="${r && r.in != null && !typ ? hhmm(r.in) : ''}" placeholder="--:--"></td>
        <td><input data-f="out" value="${r && r.out != null && !typ ? hhmm(r.out) : ''}" placeholder="--:--"></td>
