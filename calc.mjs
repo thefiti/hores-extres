@@ -9,9 +9,9 @@ export const absKind = name => {
 };
 const workedOf = d => d.worked != null ? d.worked : (d.in != null && d.out != null ? Math.max(0, d.out - d.in - (d.lunch || 0)) : 0);
 export const dayCredit = (d, std = 6) => {
-  if (!d || d.type === 'festiu') return 0;
+  if (!d || d.type === 'festiu' || d.legacyRec) return 0;
   const w = workedOf(d), frac = d.frac ?? 1;
-  if (d.type === 'permis' || d.type === 'recuperat') return w > 0 ? w - std : -std * frac;
+  if (d.type === 'permis' || d.type === 'recuperat') return frac >= 1 ? -std : (w > 0 ? w - std : -std * frac); // dia sencer de permís: resta std h (s'ignora un possible fitxatge)
   if (d.type === 'vacances' || d.type === 'lliure' || d.type === 'altres') return frac < 1 ? (w > 0 ? w - std * (1 - frac) : 0) : 0;
   if (d.in === 0 && d.out === 0 && d.worked == null) return -std; // Excel: 0:00-0:00 = dia recuperat
   return w - std;
@@ -28,6 +28,8 @@ export const merged = (data, overrides = {}) => {
     const kind = absKind(a.n);
     out[k] = { ...(out[k] || {}), type: kind === 'vacances' && FESTIUS.has(k) ? 'festiu' : kind, frac: a.f ?? 1, absName: a.n, absStatus: a.s, abs: true };
   }
+  // Anys sincronitzats amb Holded: un dia «recuperat» de l'Excel (0:00-0:00) sense permís a Holded no compta.
+  for (const [k, d] of Object.entries(out)) if ((data.absYears || []).includes(+k.slice(0, 4)) && d.in === 0 && d.out === 0 && !d.abs && !d.type && !overrides[k]) d.legacyRec = true;
   for (const [k, v] of Object.entries(overrides)) out[k] = { ...(out[k] || {}), ...v };
   return out;
 };

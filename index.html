@@ -130,20 +130,13 @@ function monthCredit(ds, y, m) {
 function cards() {
   const ds = days(), end = year + '-12-31', n = x => +x.toFixed(2);
   const bal = balance(data, ds, end), mc = monthCredit(ds, year, month), plan = +$('plan').value || 0, left = bal - plan * data.std;
-  let taken = 0, planned = 0;
-  for (const [k, d] of Object.entries(ds)) {
-    if (k > end) continue;
-    if (d.type === 'permis' || d.type === 'recuperat' || (d.in === 0 && d.out === 0 && d.worked == null && !d.type)) {
-      const h = data.std * (d.frac ?? 1); taken += h; if (k > TODAY || d.absStatus === 'pending') planned += h;
-    }
-  }
-  const earned = bal + taken;
+  const carry0 = balance(data, ds, (year - 1) + '-12-31');
   const used = freeUsed(data, ds, year), avail = poolAvail(ds, year), carry = avail - poolAllow(year);
   let vPlan = 0; for (const [k, d] of Object.entries(ds)) if (+k.slice(0, 4) === year && (d.type === 'vacances' || d.type === 'lliure') && (k > TODAY || d.absStatus === 'pending')) vPlan += d.frac ?? 1;
   const lst = Object.entries(ds).filter(([k, d]) => +k.slice(0, 4) === year && d.abs && absKind(d.absName) === 'vacances').sort(([a], [b]) => a < b ? -1 : 1);
   const fest = lst.filter(([, d]) => d.type === 'festiu').length, rest = lst.filter(([k, d]) => d.type !== 'festiu' && !FESTIUS.has(k));
   $('cards').innerHTML = `
-   <div class="card"><div class="l">Hores extres pendents de gastar (${year})</div><div class="v ${cls(bal)}">${fmtH(bal)}</div><div class="s">≈ ${(bal / data.std).toFixed(1)} dies de ${data.std}h per demanar<br>extres fetes ${fmtH(earned)} − permisos que no descompten ${fmtH(taken)} (${n(taken / data.std)} dies${planned > 0.01 ? ', ' + n(planned / data.std) + ' planificats' : ''})</div></div>
+   <div class="card"><div class="l">Hores extres pendents de gaudir (${year})</div><div class="v ${cls(bal)}">${fmtH(bal)}</div><div class="s"><b>${n(bal / data.std)} dies</b> de ${data.std}h per demanar<br>${year}: ${sgn(bal - carry0)} · de l'any anterior: ${fmtH(carry0)}</div></div>
    <div class="card"><div class="l">Dies de vacances pendents (${year})</div><div class="v">${n(avail - used)}</div><div class="s">de ${n(avail)} dies (<input id="vacA" type="number" step="0.5" value="${poolAllow(year)}" style="width:50px">${carry ? ' + ' + n(carry) + ' de l\'any anterior' : ''}): gastats ${n(used - vPlan)} · planificats ${n(vPlan)}${fest ? ' · ' + fest + ' festius fixos a part' : ''}<br>els no gastats passen a l'any següent</div></div>
    <div class="card"><div class="l">${MESOS[month]} ${year}</div><div class="v ${cls(mc)}">${sgn(mc)}</div><div class="s">extres del mes</div></div>`;
   $('vacbox').hidden = !rest.length;
@@ -190,7 +183,7 @@ function table(ds) {
        <td><input data-f="out" value="${r && r.out != null && !typ ? hhmm(r.out) : ''}" placeholder="--:--"></td>
        <td><input class="l" data-f="lunch" value="${r?.lunch ? +r.lunch.toFixed(2) : ''}" placeholder="0"></td>
        <td class="n ${cs(cr)}">${r || typ ? sg(cr) : ''}</td>
-       <td><select data-f="type" title="${r?.abs ? 'Absència de Holded: ' + r.absName : r?.src === 'holded' ? 'Fitxatge de Holded' : ''}">${TYPES.map(([v, t]) => `<option value="${v}" ${(v === typ || (v === 'permis' && typ === 'recuperat') || (v === 'vacances' && typ === 'lliure')) ? 'selected' : ''}>${v ? t : (r?.src === 'holded' ? '● Holded' : '·')}</option>`).join('')}</select>${r?.abs ? `<div class="abs">● ${r.absName}${r.frac < 1 ? ' (' + r.frac + ' d)' : ''}${r.absStatus === 'pending' ? ' · pendent' : ''}</div>` : ''}</td></tr>`;
+       <td><select data-f="type" title="${r?.abs ? 'Absència de Holded: ' + r.absName : r?.src === 'holded' ? 'Fitxatge de Holded' : ''}">${TYPES.map(([v, t]) => `<option value="${v}" ${(v === typ || (v === 'permis' && typ === 'recuperat') || (v === 'vacances' && typ === 'lliure')) ? 'selected' : ''}>${v ? t : (r?.src === 'holded' ? '● Holded' : '·')}</option>`).join('')}</select>${r?.legacyRec ? '<div class="abs">⚠ recuperat a l\'Excel, sense permís a Holded (no compta)</div>' : ''}${r?.abs && r.type === 'permis' && r.in != null && r.out > r.in ? '<div class="abs">⚠ té fitxatge: no es té en compte</div>' : ''}${r?.abs ? `<div class="abs">● ${r.absName}${r.frac < 1 ? ' (' + r.frac + ' d)' : ''}${r.absStatus === 'pending' ? ' · pendent' : ''}</div>` : ''}</td></tr>`;
     }).join('');
     tot += wt;
     return `<table class="wk"><thead><tr><th colspan="7">Setmana ${wi + 1}</th></tr>
