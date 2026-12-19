@@ -1,7 +1,7 @@
 // Càlculs compartits (navegador + Node)
 export const dayCredit = (d, std = 6) => {
-  if (!d || d.type === 'festiu' || d.type === 'lliure' || d.type === 'vacances') return 0;
-  if (d.type === 'recuperat') return -std;
+  if (!d || d.type === 'festiu' || d.type === 'lliure' || d.type === 'vacances' || d.type === 'altres') return 0;
+  if (d.type === 'recuperat' || d.type === 'permis') return -std; // permís que no descompta: resta std h de les extres
   const worked = d.worked != null ? d.worked : (d.out - d.in) - (d.lunch || 0);
   if (d.in === 0 && d.out === 0 && d.worked == null) return -std; // Excel: 0:00-0:00 = dia recuperat
   return worked - std;
