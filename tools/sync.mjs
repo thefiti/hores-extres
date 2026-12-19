@@ -8,7 +8,7 @@ const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toL
 async function api(path, params = {}) {
   const u = new URL(BASE + path); for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   const r = await fetch(u, { headers: { key: KEY, accept: 'application/json' } });
-  return { status: r.status, body: r.ok ? await r.json() : null };
+  const txt = await r.text(); let body = null; try { body = JSON.parse(txt); } catch {}\n  return { status: r.status, body: r.ok ? body : null, err: r.ok ? '' : txt.slice(0, 200) };
 }
 const list = b => Array.isArray(b) ? b : (b?.items ?? b?.data ?? b?.employees ?? b?.times ?? []);
 
@@ -16,8 +16,8 @@ let employeeId = process.env.EMPLOYEE_ID;
 if (!employeeId) {
   let cursor, found = [], n = 0;
   do {
-    const r = await api('/employees', cursor ? { cursor, limit: 200 } : { limit: 200 });
-    if (r.status !== 200) { console.error('GET /employees ->', r.status, '(clau API no vàlida o sense permís team:employees.read)'); process.exit(1); }
+    const r = await api('/employees', cursor ? { cursor } : {});
+    if (r.status !== 200) { console.error('GET /employees ->', r.status, r.err, '(clau API no vàlida o sense permís team:employees.read)'); process.exit(1); }
     const items = list(r.body); n += items.length;
     found.push(...items.filter(e => norm(e.full_name || `${e.name} ${e.last_name}`) === norm(NAME)));
     cursor = r.body?.has_more ? r.body.cursor : null;
@@ -43,7 +43,7 @@ for (const [path, params] of attempts) {
   const rows = []; let cursor, ok = true, first = true;
   do {
     const r = await api(path, cursor ? { ...params, cursor } : params);
-    if (r.status !== 200) { ok = false; console.log('intent', path, JSON.stringify(Object.keys(params)), '->', r.status); break; }
+    if (r.status !== 200) { ok = false; console.log('intent', path, JSON.stringify(Object.keys(params)), '->', r.status, r.err); break; }
     rows.push(...list(r.body)); cursor = r.body?.has_more ? r.body.cursor : null;
   } while (cursor);
   if (ok) { entries = rows.filter(e => !e.employee_id || e.employee_id === employeeId); console.log('endpoint OK', path, Object.keys(params).join(',')); break; }
@@ -73,3 +73,4 @@ for (const [date, ss] of Object.entries(byDay)) {
 data.updated = new Date().toISOString();
 writeFileSync('data.enc.json', JSON.stringify(await encryptJSON(data, PASS)));
 console.log(`Sincronitzats ${n} dies des de ${since}.`);
+
