@@ -34,6 +34,7 @@ table.wk{font-size:13px}table.wk thead tr:first-child th{background:#dfe6f5;colo
 table.wk td{padding:2px 6px}table.wk select{padding:2px;max-width:92px;font-size:12px}
 table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
 .mtot{font-size:17px;padding:10px 0 20px}#tabs button{padding:4px 10px}.hide{display:none}
+.abs{font-size:11px;color:#555}tr.alt{background:#eef0f3}
 </style>
 </head>
 <body>
@@ -52,6 +53,7 @@ table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
   <select id="year"></select>
   <span class="tag" id="upd"></span>
   <button id="sign" title="Mostra els dies/setmanes/mes amb el signe de l'Excel (negatiu = hores extres)"></button>
+  <button id="csv">Exportar a Excel (CSV)</button>
   <button id="bk">Exportar canvis</button>
   <button id="lockbtn">Bloquejar</button>
 </header>
@@ -66,7 +68,7 @@ table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
   </div>
   <div class="chart"><svg id="chart" viewBox="0 0 720 150" preserveAspectRatio="none"></svg></div>
   <div class="row" id="tabs"></div>
-  <div class="row"><b id="mt" style="font-size:18px"></b><span class="tag">Groc = dia laborable sense fitxatge · vermell = recuperat · blau = lliure elecció. Els canvis es guarden en aquest navegador.</span></div>
+  <div class="row"><b id="mt" style="font-size:18px"></b><span class="tag">Groc = dia laborable sense fitxatge · vermell = permís que no descompta · blau = vacances · gris = altres absències (de Holded). Els canvis es guarden en aquest navegador.</span></div>
   <div class="weeks" id="weeks"></div>
   <div class="mtot" id="mtot"></div>
 </main>
@@ -81,13 +83,10 @@ const OV = 'ho-overrides';
 let data, overrides = JSON.parse(localStorage.getItem(OV) || '{}'), year, month = new Date().getMonth();
 const TODAY = new Date().toISOString().slice(0, 10);
 const CFG = 'ho-cfg', cfg = JSON.parse(localStorage.getItem(CFG) || '{}');
-cfg.vac ||= {}; cfg.vacCarry ??= 0; const START = 2026;
+cfg.vac ||= {};
 const saveCfg = () => localStorage.setItem(CFG, JSON.stringify(cfg));
-const vacAllow = y => cfg.vac[y] ?? 22;
-const countType = (ds, y, t) => Object.entries(ds).filter(([k, d]) => +k.slice(0, 4) === y && d.type === t).length;
-const vacAvail = (ds, y) => vacAllow(y) + (y <= START ? (y === START ? cfg.vacCarry : 0) : vacAvail(ds, y - 1) - countType(ds, y - 1, 'vacances'));
-const freeAllow = y => data.allowance[y] ?? data.allowance[y - 1] ?? 0;
-const freeAvail = (ds, y) => freeAllow(y) + (y > 2025 ? freeAvail(ds, y - 1) - freeUsed(data, ds, y - 1) : 0);
+const poolAllow = y => cfg.vac[y] ?? data.allowance[y] ?? data.allowance[y - 1] ?? 23;
+const poolAvail = (ds, y) => poolAllow(y) + (y > 2025 ? poolAvail(ds, y - 1) - freeUsed(data, ds, y - 1) : 0);
 const save = () => localStorage.setItem(OV, JSON.stringify(overrides));
 const cls = v => v > 0.001 ? 'pos' : v < -0.001 ? 'neg' : '';
 const sgn = v => (v > 0.001 ? '+' : '') + fmtH(v);
@@ -108,6 +107,11 @@ async function unlock() {
 $('show').onchange = e => $('pw').type = e.target.checked ? 'text' : 'password';
 $('go').onclick = unlock; $('pw').onkeydown = e => e.key === 'Enter' && unlock();
 $('year').onchange = e => { year = +e.target.value; render(); };
+$('csv').onclick = () => {
+  const ds = days(), L = ['Data;Entrada;Sortida;Dinar;Tipus;Absència Holded;Extres (h)'];
+  for (const [k, d] of Object.entries(ds).sort()) if (+k.slice(0, 4) === year) L.push([k, d.in != null ? hhmm(d.in) : '', d.out != null ? hhmm(d.out) : '', d.lunch || '', d.type || '', d.absName || '', dayCredit(d, data.std).toFixed(2).replace('.', ',')].join(';'));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + L.join('\n')], { type: 'text/csv' })); a.download = `hores-${year}.csv`; a.click();
+};
 $('lockbtn').onclick = () => location.reload();
 $('plan').oninput = () => cards();
 $('bk').onclick = () => {
@@ -123,15 +127,15 @@ function monthCredit(ds, y, m) {
   return t;
 }
 function cards() {
-  const ds = days(), bal = balance(data, ds), used = freeUsed(data, ds, year), allow = freeAvail(ds, year), vUsed = countType(ds, year, 'vacances'), vAv = vacAvail(ds, year);
+  const ds = days(), bal = balance(data, ds), used = freeUsed(data, ds, year), avail = poolAvail(ds, year), carry = avail - poolAllow(year);
   const mc = monthCredit(ds, year, month), plan = +$('plan').value || 0, left = bal - plan * data.std;
+  const permis = Object.entries(ds).filter(([k, d]) => +k.slice(0, 4) === year && d.type === 'permis').reduce((a, [, d]) => a + (d.frac ?? 1), 0);
+  const n = x => +x.toFixed(2);
   $('cards').innerHTML = `
-   <div class="card"><div class="l">Saldo d'hores extres</div><div class="v ${cls(bal)}">${fmtH(bal)}</div><div class="s">≈ ${(bal / data.std).toFixed(1)} dies de ${data.std}h per recuperar</div></div>
+   <div class="card"><div class="l">Saldo d'hores extres</div><div class="v ${cls(bal)}">${fmtH(bal)}</div><div class="s">≈ ${(bal / data.std).toFixed(1)} dies de ${data.std}h per recuperar · permisos que no descompten ${year}: ${n(permis)} dies</div></div>
    <div class="card"><div class="l">${MESOS[month]} ${year}</div><div class="v ${cls(mc)}">${sgn(mc)}</div><div class="s">balanç del mes</div></div>
-   <div class="card"><div class="l">Festius que no descompten ${year}</div><div class="v">${fmtH(allow - used)}</div><div class="s">gastades ${fmtH(used)} de ${fmtH(allow)} (inclou el que ve de l'any anterior)</div></div>
-   <div class="card"><div class="l">Vacances ${year} (dies)</div><div class="v">${+(vAv - vUsed).toFixed(2)}</div><div class="s">gastats ${vUsed} de ${+vAv.toFixed(2)} · dies de l'any <input id="vacA" type="number" step="0.5" value="${vacAllow(year)}" style="width:56px">${year === START ? ` · pendents de l'any anterior <input id="vacC" type="number" step="0.5" value="${cfg.vacCarry}" style="width:56px">` : ' · els no gaudits passen a l\'any següent'}</div></div>`;
+   <div class="card"><div class="l">Dies de vacances / a triar ${year}</div><div class="v">${n(avail - used)}</div><div class="s">gastats ${n(used)} de ${n(avail)} · dies de l'any <input id="vacA" type="number" step="0.5" value="${poolAllow(year)}" style="width:56px">${carry ? ` + ${n(carry)} de l'any anterior` : ''} · els no gastats passen a l'any següent</div></div>`;
   $('vacA').onchange = e => { cfg.vac[year] = +e.target.value || 0; saveCfg(); render(); };
-  if ($('vacC')) $('vacC').onchange = e => { cfg.vacCarry = +e.target.value || 0; saveCfg(); render(); };
   $('planOut').innerHTML = `Saldo després: <b class="${cls(left)}">${fmtH(left)}</b>${left < 0 ? ' (no hi ha prou extres)' : ''}`;
 }
 function chart(ds) {
@@ -144,7 +148,7 @@ function chart(ds) {
   }).join('');
   $('chart').querySelectorAll('rect').forEach(r => r.onclick = () => { month = +r.dataset.m; render(); });
 }
-const TYPES = [['', 'Treball'], ['vacances', 'Vacaciones (dies de vacances)'], ['permis', 'Permís que no descompta (−6h extres)'], ['lliure', 'Lliure elecció (hores festives)'], ['altres', 'Altres absències (malaltia, metge…, 0h)']];
+const TYPES = [['', 'Treball'], ['vacances', 'Vacaciones (resta un dia)'], ['permis', 'Permís que no descompta (−6h extres)'], ['altres', 'Altres absències (0h)']];
 let S = localStorage.getItem('ho-sign') === 'excel' ? -1 : 1;
 const sg = v => sgn(S * v), cs = v => cls(S * v);
 function table(ds) {
@@ -164,13 +168,13 @@ function table(ds) {
     const rows = w.days.map(({ d, key, wd }) => {
       const r = ds[key], cr = r ? dayCredit(r, data.std) : 0; wt += cr;
       const typ = r?.type || '', miss = !r && key <= TODAY;
-      const c = miss ? 'miss' : typ === 'recuperat' || typ === 'permis' ? 'rec' : typ === 'lliure' ? 'lli' : '';
+      const c = miss ? 'miss' : typ === 'recuperat' || typ === 'permis' ? 'rec' : typ === 'lliure' || typ === 'vacances' ? 'lli' : typ === 'altres' ? 'alt' : '';
       return `<tr class="${c}" data-k="${key}"><td>${DIES[wd]}</td><td>${pad(d)}/${pad(month + 1)}</td>
        <td><input data-f="in" value="${r && r.in != null && !typ ? hhmm(r.in) : ''}" placeholder="--:--"></td>
        <td><input data-f="out" value="${r && r.out != null && !typ ? hhmm(r.out) : ''}" placeholder="--:--"></td>
        <td><input class="l" data-f="lunch" value="${r?.lunch ? +r.lunch.toFixed(2) : ''}" placeholder="0"></td>
        <td class="n ${cs(cr)}">${r || typ ? sg(cr) : ''}</td>
-       <td><select data-f="type" title="${r?.src === 'holded' ? 'Fitxatge de Holded' : ''}">${TYPES.map(([v, t]) => `<option value="${v}" ${v === typ ? 'selected' : ''}>${v ? t : (r?.src === 'holded' ? '● Holded' : '·')}</option>`).join('')}</select></td></tr>`;
+       <td><select data-f="type" title="${r?.abs ? 'Absència de Holded: ' + r.absName : r?.src === 'holded' ? 'Fitxatge de Holded' : ''}">${TYPES.map(([v, t]) => `<option value="${v}" ${(v === typ || (v === 'permis' && typ === 'recuperat') || (v === 'vacances' && typ === 'lliure')) ? 'selected' : ''}>${v ? t : (r?.src === 'holded' ? '● Holded' : '·')}</option>`).join('')}</select>${r?.abs ? `<div class="abs">● ${r.absName}${r.frac < 1 ? ' (' + r.frac + ' d)' : ''}${r.absStatus === 'pending' ? ' · pendent' : ''}</div>` : ''}</td></tr>`;
     }).join('');
     tot += wt;
     return `<table class="wk"><thead><tr><th colspan="7">Setmana ${wi + 1}</th></tr>
@@ -183,7 +187,7 @@ function table(ds) {
     const k = tr.dataset.k, g = f => tr.querySelector(`[data-f=${f}]`).value, base = ds[k] || {};
     const o = { ...(overrides[k] || {}) }, type = g('type');
     if (type) { o.type = type; o.src = 'manual'; }
-    else { delete o.type; o.in = parseHM(g('in')) ?? base.in ?? 0; o.out = parseHM(g('out')) ?? base.out ?? 0; o.lunch = parseFloat(g('lunch').replace(',', '.')) || 0; o.src = 'manual'; }
+    else { delete o.type; o.noabs = true; o.in = parseHM(g('in')) ?? base.in ?? 0; o.out = parseHM(g('out')) ?? base.out ?? 0; o.lunch = parseFloat(g('lunch').replace(',', '.')) || 0; o.src = 'manual'; }
     overrides[k] = o; save(); render();
   }));
 }

@@ -67,6 +67,26 @@ for (const [date, ss] of Object.entries(byDay)) {
   const inn = ss[0][0], out = Math.max(...ss.map(x => x[1])), worked = ss.reduce((t, x) => t + x[1] - x[0], 0);
   data.days[date] = { in: r4(inn), out: r4(out), lunch: r4(Math.max(0, out - inn - worked)), src: 'holded' }; n++;
 }
+// Absències (API v2 time-offs). Cal l'abast team:time-off.read al testimoni.
+if (employeeId) {
+  const ta = await all(`/employees/${employeeId}/time-offs`, { start_date_from: '2026-01-01', start_date_to: '2027-12-31', limit: 200 });
+  if (ta.status !== 200) console.log('ABSÈNCIES no disponibles ->', ta.status, ta.err, '(cal el permís team:time-off.read)');
+  else {
+    const abs = {}, cnt = {}; const pd = s => { const [y, m, d] = s.split('-'); return Date.UTC(+y, +m - 1, +d); };
+    for (const it of ta.rows) {
+      if (it.status === 'rejected' || it.status === 'cancelled') continue;
+      const a = it.start_date, b = it.end_date || it.start_date, nd = parseFloat(it.days);
+      let wd = 0; const list = [];
+      for (let t = pd(a); t <= pd(b); t += 864e5) { const dt = new Date(t), g = dt.getUTCDay(); if (g === 0 || g === 6) continue; list.push(dt.toISOString().slice(0, 10)); wd++; }
+      const single = list.length === 1 && nd > 0 && nd < 1;
+      for (const k of list) abs[k] = { n: it.time_off_type_name || 'Absència', s: it.status, f: single ? nd : 1 };
+      cnt[it.time_off_type_name] = (cnt[it.time_off_type_name] || 0) + list.length;
+      if (!single && Math.abs(wd - nd) > 0.01) console.log(`Av\u00eds: ${it.time_off_type_name} ${a}..${b}: ${wd} dies laborables vs ${nd} dies a Holded (festius pel mig?)`);
+    }
+    data.abs = abs; data.absYears = [2026, 2027];
+    console.log('Absències sincronitzades:', JSON.stringify(cnt));
+  }
+}
 data.updated = new Date().toISOString();
 writeFileSync('data.enc.json', JSON.stringify(await encryptJSON(data, PASS)));
 console.log(`Sincronitzats ${n} dies des de ${since}.`);

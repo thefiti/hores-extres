@@ -1,14 +1,29 @@
 // Càlculs compartits (navegador + Node)
+const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Tipus d'absència de Holded -> categoria de la web
+export const absKind = name => {
+  const n = norm(name);
+  if (/no descont|no descompt/.test(n)) return 'permis';   // Permisos que no descompten: resten std h de les extres
+  if (/vacacion|vacanc/.test(n)) return 'vacances';        // Vacaciones: resten dels dies de vacances/a triar
+  return 'altres';                                          // malaltia, paternitat, metge, trasllat...: no resten res
+};
+const workedOf = d => d.worked != null ? d.worked : (d.in != null && d.out != null ? Math.max(0, d.out - d.in - (d.lunch || 0)) : 0);
 export const dayCredit = (d, std = 6) => {
-  if (!d || d.type === 'festiu' || d.type === 'lliure' || d.type === 'vacances' || d.type === 'altres') return 0;
-  if (d.type === 'recuperat' || d.type === 'permis') return -std; // permís que no descompta: resta std h de les extres
-  const worked = d.worked != null ? d.worked : (d.out - d.in) - (d.lunch || 0);
+  if (!d || d.type === 'festiu') return 0;
+  const w = workedOf(d), frac = d.frac ?? 1;
+  if (d.type === 'permis' || d.type === 'recuperat') return w > 0 ? w - std : -std * frac;
+  if (d.type === 'vacances' || d.type === 'lliure' || d.type === 'altres') return frac < 1 ? (w > 0 ? w - std * (1 - frac) : 0) : 0;
   if (d.in === 0 && d.out === 0 && d.worked == null) return -std; // Excel: 0:00-0:00 = dia recuperat
-  return worked - std;
+  return w - std;
 };
 export const merged = (data, overrides = {}) => {
   const out = {};
   for (const [k, v] of Object.entries(data.days)) out[k] = { ...v };
+  for (const [k, a] of Object.entries(data.abs || {})) {
+    if (a.s === 'rejected' || a.s === 'cancelled') continue;
+    if (overrides[k]?.type || overrides[k]?.noabs) continue;
+    out[k] = { ...(out[k] || {}), type: absKind(a.n), frac: a.f ?? 1, absName: a.n, absStatus: a.s, abs: true };
+  }
   for (const [k, v] of Object.entries(overrides)) out[k] = { ...(out[k] || {}), ...v };
   return out;
 };
@@ -17,10 +32,11 @@ export const balance = (data, days, upTo = '9999-12-31') => {
   for (const [k, d] of Object.entries(days)) if (k <= upTo) t += dayCredit(d, data.std);
   return t;
 };
+// Dies a triar / vacances gastats (en DIES). Si l'any ve de Holded (absències sincronitzades) no s'usa l'entrada manual de l'Excel.
 export const freeUsed = (data, days, year) => {
-  let h = (data.free || []).filter(f => f.year === year).reduce((a, f) => a + f.hours, 0);
-  for (const [k, d] of Object.entries(days)) if (d.type === 'lliure' && +k.slice(0, 4) === year) h += data.std;
-  return h;
+  let n = (data.absYears || []).includes(year) ? 0 : (data.free || []).filter(f => f.year === year).reduce((a, f) => a + f.hours, 0);
+  for (const [k, d] of Object.entries(days)) if ((d.type === 'lliure' || d.type === 'vacances') && +k.slice(0, 4) === year) n += d.frac ?? 1;
+  return n;
 };
 export const fmtH = h => {
   const s = h < 0 ? '-' : '', a = Math.abs(h), H = Math.floor(a + 1e-9), M = Math.round((a - H) * 60);
