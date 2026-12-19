@@ -16,13 +16,17 @@ export const dayCredit = (d, std = 6) => {
   if (d.in === 0 && d.out === 0 && d.worked == null) return -std; // Excel: 0:00-0:00 = dia recuperat
   return w - std;
 };
+// Festius fixos (nacionals/autonòmics típics, dies laborables). Els pots marcar/desmarcar al panell de vacances.
+export const FESTIUS = new Set(['2026-01-01','2026-01-06','2026-04-03','2026-04-06','2026-05-01','2026-06-24','2026-09-11','2026-10-12','2026-12-08','2026-12-25',
+  '2027-01-01','2027-01-06','2027-03-26','2027-03-29','2027-06-24','2027-10-12','2027-12-08']);
 export const merged = (data, overrides = {}) => {
   const out = {};
   for (const [k, v] of Object.entries(data.days)) out[k] = { ...v };
   for (const [k, a] of Object.entries(data.abs || {})) {
     if (a.s === 'rejected' || a.s === 'cancelled') continue;
-    if (overrides[k]?.type || overrides[k]?.noabs) continue;
-    out[k] = { ...(out[k] || {}), type: absKind(a.n), frac: a.f ?? 1, absName: a.n, absStatus: a.s, abs: true };
+    if (overrides[k]?.noabs) continue;
+    const kind = absKind(a.n);
+    out[k] = { ...(out[k] || {}), type: kind === 'vacances' && FESTIUS.has(k) ? 'festiu' : kind, frac: a.f ?? 1, absName: a.n, absStatus: a.s, abs: true };
   }
   for (const [k, v] of Object.entries(overrides)) out[k] = { ...(out[k] || {}), ...v };
   return out;

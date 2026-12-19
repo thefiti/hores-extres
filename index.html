@@ -59,6 +59,7 @@ table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
 </header>
 <main>
   <div class="cards" id="cards"></div>
+  <details class="box" id="vacbox"></details>
   <div class="box">
     <b>Planificador de recuperació</b>
     <div class="row" style="margin:8px 0 0">
@@ -75,7 +76,7 @@ table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
 </div>
 <script type="module">
 import { decryptJSON } from './crypto.mjs';
-import { dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs';
+import { absKind, dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs';
 const $ = id => document.getElementById(id);
 const MESOS = ['Gener','Febrer','Març','Abril','Maig','Juny','Juliol','Agost','Setembre','Octubre','Novembre','Desembre'];
 const DIES = ['Dg','Dl','Dt','Dc','Dj','Dv','Ds'];
@@ -129,12 +130,19 @@ function monthCredit(ds, y, m) {
 function cards() {
   const ds = days(), bal = balance(data, ds), used = freeUsed(data, ds, year), avail = poolAvail(ds, year), carry = avail - poolAllow(year);
   const mc = monthCredit(ds, year, month), plan = +$('plan').value || 0, left = bal - plan * data.std;
-  const permis = Object.entries(ds).filter(([k, d]) => +k.slice(0, 4) === year && d.type === 'permis').reduce((a, [, d]) => a + (d.frac ?? 1), 0);
+  let taken = 0, earned = data.opening || 0;
+  for (const d of Object.values(ds)) { const c = dayCredit(d, data.std); if (d.type === 'permis' || d.type === 'recuperat' || c < 0 && d.in === 0 && d.out === 0) taken -= c; else earned += c; }
   const n = x => +x.toFixed(2);
   $('cards').innerHTML = `
-   <div class="card"><div class="l">Saldo d'hores extres</div><div class="v ${cls(bal)}">${fmtH(bal)}</div><div class="s">≈ ${(bal / data.std).toFixed(1)} dies de ${data.std}h per recuperar · permisos que no descompten ${year}: ${n(permis)} dies</div></div>
+   <div class="card"><div class="l">Saldo d'hores extres</div><div class="v ${cls(bal)}">${fmtH(bal)}</div><div class="s">≈ ${(bal / data.std).toFixed(1)} dies de ${data.std}h per demanar · extres fetes ${fmtH(earned)} − permisos agafats ${fmtH(taken)}</div></div>
    <div class="card"><div class="l">${MESOS[month]} ${year}</div><div class="v ${cls(mc)}">${sgn(mc)}</div><div class="s">balanç del mes</div></div>
    <div class="card"><div class="l">Dies de vacances / a triar ${year}</div><div class="v">${n(avail - used)}</div><div class="s">gastats ${n(used)} de ${n(avail)} · dies de l'any <input id="vacA" type="number" step="0.5" value="${poolAllow(year)}" style="width:56px">${carry ? ` + ${n(carry)} de l'any anterior` : ''} · els no gastats passen a l'any següent</div></div>`;
+  const lst = Object.entries(ds).filter(([k, d]) => +k.slice(0, 4) === year && d.abs && absKind(d.absName) === 'vacances').sort(([a], [b]) => a < b ? -1 : 1);
+  const nf = lst.filter(([, d]) => d.type === 'festiu').length;
+  $('vacbox').innerHTML = `<summary><b>Vacaciones de Holded ${year}: ${lst.length} dies</b> · ${nf} festius fixos de l'empresa (no resten) · ${lst.length - nf} de la bossa de ${n(poolAllow(year))} dies</summary>
+   <p class="tag">Marca els que són festius fixos (nacionals/locals); la resta es resta dels teus dies a triar.</p>
+   <div style="display:flex;flex-wrap:wrap;gap:4px 16px">${lst.map(([k, d]) => `<label style="white-space:nowrap"><input type="checkbox" data-k="${k}" ${d.type === 'festiu' ? 'checked' : ''}> ${DIES[new Date(k).getUTCDay()]} ${k.slice(8)}/${k.slice(5, 7)}</label>`).join('')}</div>`;
+  $('vacbox').querySelectorAll('input').forEach(c => c.onchange = () => { overrides[c.dataset.k] = { ...(overrides[c.dataset.k] || {}), type: c.checked ? 'festiu' : 'vacances', src: 'manual' }; save(); render(); });
   $('vacA').onchange = e => { cfg.vac[year] = +e.target.value || 0; saveCfg(); render(); };
   $('planOut').innerHTML = `Saldo després: <b class="${cls(left)}">${fmtH(left)}</b>${left < 0 ? ' (no hi ha prou extres)' : ''}`;
 }
