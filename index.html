@@ -36,8 +36,11 @@ tfoot td{font-weight:650;background:#f0f2f6}
 <div id="lock">
   <h1>Control d'hores</h1>
   <p class="tag">Les dades estan xifrades. Introdueix la contrasenya.</p>
-  <input id="pw" type="password" placeholder="Contrasenya" autocomplete="current-password">
-  <button class="p" id="go">Obrir</button><div id="err"></div>
+  <form id="f" autocomplete="off" onsubmit="return false">
+    <input id="pw" type="password" placeholder="Contrasenya" autocomplete="off" autofocus spellcheck="false">
+    <label class="tag"><input type="checkbox" id="show" style="width:auto"> Mostra la contrasenya</label><br>
+    <button class="p" id="go" type="button">Obrir</button><div id="err"></div>
+  </form>
 </div>
 <div id="app" class="hide">
 <header>
@@ -90,6 +93,7 @@ async function unlock() {
   $('upd').textContent = 'Sync: ' + new Date(data.updated).toLocaleString('ca');
   render();
 }
+$('show').onchange = e => $('pw').type = e.target.checked ? 'text' : 'password';
 $('go').onclick = unlock; $('pw').onkeydown = e => e.key === 'Enter' && unlock();
 $('year').onchange = e => { year = +e.target.value; render(); };
 $('lockbtn').onclick = () => location.reload();
@@ -156,3 +160,4 @@ function render() { const ds = days(); cards(); chart(ds); table(ds); }
 </script>
 </body>
 </html>
+
