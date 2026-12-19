@@ -29,7 +29,11 @@ tr.miss td{background:var(--warn)}tr.rec td{background:#fde9e7}tr.lli td{backgro
 td.n{font-variant-numeric:tabular-nums;font-weight:600}.tag{font-size:11px;color:var(--mut)}
 tfoot td{font-weight:650;background:#f0f2f6}
 .box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:16px}
-.hide{display:none}
+.weeks{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:14px;margin-bottom:12px}
+table.wk{font-size:13px}table.wk thead tr:first-child th{background:#dfe6f5;color:#1c2430;font-size:13px}
+table.wk td{padding:2px 6px}table.wk select{padding:2px;max-width:92px;font-size:12px}
+table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
+.mtot{font-size:17px;padding:10px 0 20px}#tabs button{padding:4px 10px}.hide{display:none}
 </style>
 </head>
 <body>
@@ -47,6 +51,7 @@ tfoot td{font-weight:650;background:#f0f2f6}
   <h1>Control d'hores extres</h1>
   <select id="year"></select>
   <span class="tag" id="upd"></span>
+  <button id="sign" title="Mostra els dies/setmanes/mes amb el signe de l'Excel (negatiu = hores extres)"></button>
   <button id="bk">Exportar canvis</button>
   <button id="lockbtn">Bloquejar</button>
 </header>
@@ -60,11 +65,10 @@ tfoot td{font-weight:650;background:#f0f2f6}
     </div>
   </div>
   <div class="chart"><svg id="chart" viewBox="0 0 720 150" preserveAspectRatio="none"></svg></div>
-  <div class="row"><b id="mt"></b><span class="tag">Fila groga = dia laborable sense fitxatge (marca'l com a vacances/festiu, recuperat o lliure elecció). Els canvis es guarden en aquest navegador.</span></div>
-  <table>
-    <thead><tr><th>Data</th><th>Dia</th><th>Entrada</th><th>Sortida</th><th>Dinar (h)</th><th>Tipus</th><th>Extra</th></tr></thead>
-    <tbody id="rows"></tbody><tfoot id="foot"></tfoot>
-  </table>
+  <div class="row" id="tabs"></div>
+  <div class="row"><b id="mt" style="font-size:18px"></b><span class="tag">Groc = dia laborable sense fitxatge · vermell = recuperat · blau = lliure elecció. Els canvis es guarden en aquest navegador.</span></div>
+  <div class="weeks" id="weeks"></div>
+  <div class="mtot" id="mtot"></div>
 </main>
 </div>
 <script type="module">
@@ -130,25 +134,41 @@ function chart(ds) {
   $('chart').querySelectorAll('rect').forEach(r => r.onclick = () => { month = +r.dataset.m; render(); });
 }
 const TYPES = [['', 'Treball'], ['vacances', 'Vacances/festiu'], ['recuperat', 'Recuperat (−6h)'], ['lliure', 'Lliure elecció']];
+let S = localStorage.getItem('ho-sign') === 'excel' ? -1 : 1;
+const sg = v => sgn(S * v), cs = v => cls(S * v);
 function table(ds) {
-  const n = new Date(year, month + 1, 0).getDate(); let html = '', tot = 0;
+  $('tabs').innerHTML = MESOS.map((m, i) => `<button data-m="${i}" class="${i === month ? 'p' : ''}">${m.slice(0, 3)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { month = +b.dataset.m; render(); });
+  const n = new Date(year, month + 1, 0).getDate(), pad = x => String(x).padStart(2, '0'), weeks = []; let cur = null;
   for (let d = 1; d <= n; d++) {
-    const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`, wd = new Date(year, month, d).getDay();
-    const r = ds[key]; if ((wd === 0 || wd === 6) && !r) continue;
-    const cr = r ? dayCredit(r, data.std) : 0; tot += cr;
-    const typ = r?.type || '', miss = !r && key <= TODAY;
-    const c = miss ? 'miss' : typ === 'recuperat' ? 'rec' : typ === 'lliure' ? 'lli' : '';
-    html += `<tr class="${c}" data-k="${key}"><td>${String(d).padStart(2, '0')}/${String(month + 1).padStart(2, '0')}</td><td>${DIES[wd]}</td>
-     <td><input data-f="in" value="${r && r.in != null && !typ ? hhmm(r.in) : ''}" placeholder="--:--"></td>
-     <td><input data-f="out" value="${r && r.out != null && !typ ? hhmm(r.out) : ''}" placeholder="--:--"></td>
-     <td><input class="l" data-f="lunch" value="${r?.lunch ? +r.lunch.toFixed(2) : ''}" placeholder="0"></td>
-     <td><select data-f="type">${TYPES.map(([v, t]) => `<option value="${v}" ${v === typ ? 'selected' : ''}>${t}</option>`).join('')}</select> ${r?.src === 'holded' ? '<span class="tag">Holded</span>' : ''}</td>
-     <td class="n ${cls(cr)}">${r || typ ? sgn(cr) : ''}</td></tr>`;
+    const key = `${year}-${pad(month + 1)}-${pad(d)}`, wd = new Date(year, month, d).getDay();
+    if ((wd === 0 || wd === 6) && !ds[key]) continue;
+    const mon = d - ((wd + 6) % 7);
+    if (!cur || cur.mon !== mon) { cur = { mon, days: [] }; weeks.push(cur); }
+    cur.days.push({ d, key, wd });
   }
-  $('rows').innerHTML = html;
-  $('foot').innerHTML = `<tr><td colspan="6">Total ${MESOS[month]}</td><td class="n ${cls(tot)}">${sgn(tot)}</td></tr>`;
+  let tot = 0;
+  $('weeks').innerHTML = weeks.map((w, wi) => {
+    let wt = 0;
+    const rows = w.days.map(({ d, key, wd }) => {
+      const r = ds[key], cr = r ? dayCredit(r, data.std) : 0; wt += cr;
+      const typ = r?.type || '', miss = !r && key <= TODAY;
+      const c = miss ? 'miss' : typ === 'recuperat' ? 'rec' : typ === 'lliure' ? 'lli' : '';
+      return `<tr class="${c}" data-k="${key}"><td>${DIES[wd]}</td><td>${pad(d)}/${pad(month + 1)}</td>
+       <td><input data-f="in" value="${r && r.in != null && !typ ? hhmm(r.in) : ''}" placeholder="--:--"></td>
+       <td><input data-f="out" value="${r && r.out != null && !typ ? hhmm(r.out) : ''}" placeholder="--:--"></td>
+       <td><input class="l" data-f="lunch" value="${r?.lunch ? +r.lunch.toFixed(2) : ''}" placeholder="0"></td>
+       <td class="n ${cs(cr)}">${r || typ ? sg(cr) : ''}</td>
+       <td><select data-f="type" title="${r?.src === 'holded' ? 'Fitxatge de Holded' : ''}">${TYPES.map(([v, t]) => `<option value="${v}" ${v === typ ? 'selected' : ''}>${v ? t : (r?.src === 'holded' ? '● Holded' : '·')}</option>`).join('')}</select></td></tr>`;
+    }).join('');
+    tot += wt;
+    return `<table class="wk"><thead><tr><th colspan="7">Setmana ${wi + 1}</th></tr>
+      <tr><th>Dies</th><th>Dia</th><th>Entrada</th><th>Sortida</th><th>Dinar</th><th>Extres</th><th></th></tr></thead>
+      <tbody>${rows}</tbody><tfoot><tr><td colspan="5">Total</td><td class="n ${cs(wt)}">${sg(wt)}</td><td></td></tr></tfoot></table>`;
+  }).join('');
+  $('mtot').innerHTML = `Total mes: <b class="${cs(tot)}">${sg(tot)}</b>`;
   $('mt').textContent = MESOS[month] + ' ' + year;
-  $('rows').querySelectorAll('tr').forEach(tr => tr.querySelectorAll('input,select').forEach(el => el.onchange = () => {
+  $('weeks').querySelectorAll('tr[data-k]').forEach(tr => tr.querySelectorAll('input,select').forEach(el => el.onchange = () => {
     const k = tr.dataset.k, g = f => tr.querySelector(`[data-f=${f}]`).value, base = ds[k] || {};
     const o = { ...(overrides[k] || {}) }, type = g('type');
     if (type) { o.type = type; o.src = 'manual'; }
@@ -156,8 +176,11 @@ function table(ds) {
     overrides[k] = o; save(); render();
   }));
 }
+$('sign').onclick = () => { S = -S; localStorage.setItem('ho-sign', S < 0 ? 'excel' : 'pos'); $('sign').textContent = S < 0 ? 'Signe: Excel (−)' : 'Signe: extres (+)'; render(); };
+$('sign').textContent = S < 0 ? 'Signe: Excel (−)' : 'Signe: extres (+)';
 function render() { const ds = days(); cards(); chart(ds); table(ds); }
 </script>
 </body>
 </html>
+
 
