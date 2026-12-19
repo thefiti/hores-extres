@@ -1,7 +1,8 @@
 // Sincronitza fitxatges de Holded -> data.enc.json (xifrat). Variables: HOLDED_API_KEY, DATA_PASSPHRASE, EMPLOYEE_NAME [, EMPLOYEE_ID, FULL=1]
 import { readFileSync, writeFileSync } from 'fs';
 import { encryptJSON, decryptJSON } from '../crypto.mjs';
-const { HOLDED_API_KEY: KEY, DATA_PASSPHRASE: PASS, EMPLOYEE_NAME: NAME } = process.env;
+const { HOLDED_API_KEY: RAW, DATA_PASSPHRASE: PASS, EMPLOYEE_NAME: NAME } = process.env;
+const KEY = (RAW || '').trim();
 if (!KEY || !PASS) { console.error('Falten HOLDED_API_KEY o DATA_PASSPHRASE'); process.exit(1); }
 const BASE = 'https://api.holded.com/api/team/v1';
 const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -13,6 +14,7 @@ async function api(path, params = {}) {
 }
 const list = b => Array.isArray(b) ? b : (b?.items ?? b?.data ?? b?.employees ?? b?.times ?? []);
 
+if (process.env.DIAG) { const d = await fetch('https://api.holded.com/api/invoicing/v1/contacts?page=1', { headers: { key: KEY } }); console.log('diag: longitud clau', KEY.length, 'invoicing ->', d.status); }
 let employeeId = process.env.EMPLOYEE_ID;
 if (!employeeId) {
   let cursor, found = [], n = 0;
@@ -74,5 +76,6 @@ for (const [date, ss] of Object.entries(byDay)) {
 data.updated = new Date().toISOString();
 writeFileSync('data.enc.json', JSON.stringify(await encryptJSON(data, PASS)));
 console.log(`Sincronitzats ${n} dies des de ${since}.`);
+
 
 
