@@ -52,7 +52,7 @@ table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
 <header>
   <h1>Control d'hores extres</h1>
   <select id="year"></select>
-  <span class="tag" id="upd"></span><span class="tag">versió 20261220-1</span>
+  <span class="tag" id="upd"></span><span class="tag">versió 20261220-2</span>
   <button id="sign" title="Mostra els dies/setmanes/mes amb el signe de l'Excel (negatiu = hores extres)"></button>
   <button id="csv">Exportar a Excel (CSV)</button>
   <button id="bk">Exportar canvis</button>
@@ -75,8 +75,8 @@ table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
 </main>
 </div>
 <script type="module">
-import { decryptJSON } from './crypto.mjs?v=20261220-1';
-import { dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs?v=20261220-1';
+import { decryptJSON } from './crypto.mjs?v=20261220-2';
+import { dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs?v=20261220-2';
 const $ = id => document.getElementById(id);
 const MESOS = ['Gener','Febrer','Març','Abril','Maig','Juny','Juliol','Agost','Setembre','Octubre','Novembre','Desembre'];
 const DIES = ['Dg','Dl','Dt','Dc','Dj','Dv','Ds'];
@@ -84,7 +84,7 @@ const OV = 'ho-overrides';
 let data, overrides = JSON.parse(localStorage.getItem(OV) || '{}'), year, month = new Date().getMonth();
 const TODAY = new Date().toISOString().slice(0, 10);
 const CFG = 'ho-cfg', cfg = JSON.parse(localStorage.getItem(CFG) || '{}');
-cfg.vac ||= {}; cfg.tol ??= 45;
+cfg.vac ||= {}; if (!cfg.tolSet) cfg.tol = 45;
 const saveCfg = () => localStorage.setItem(CFG, JSON.stringify(cfg));
 const poolAllow = y => cfg.vac[y] ?? data.allowance[y] ?? data.allowance[y - 1] ?? 23;
 const poolAvail = (ds, y) => poolAllow(y) + (y > 2025 ? poolAvail(ds, y - 1) - freeUsed(data, ds, y - 1) : 0);
@@ -138,7 +138,7 @@ function cards() {
    <div class="card"><div class="l">Hores extres pendents de gaudir (${year})</div><div class="v ${cls(bal)}">${fmtH(bal)}</div><div class="s"><b>${n(bal / data.std)} dies</b> de ${data.std}h per demanar<br>Si no es gaudeixen, passen a l'any següent<br>No comptar diferències de menys de <input id="tol" type="number" min="0" step="5" value="${cfg.tol}" style="width:50px"> min per dia</div></div>
    <div class="card"><div class="l">Dies de vacances pendents (${year})</div><div class="v">${n(avail - used)}</div><div class="s">de ${n(avail)} dies (<input id="vacA" type="number" step="0.5" value="${poolAllow(year)}" style="width:50px">${carry ? ' + ' + n(carry) + ' de l\'any anterior' : ''}): gastats ${n(used - vPlan)} · planificats ${n(vPlan)}<br>els no gastats passen a l'any següent</div></div>
    <div class="card"><div class="l">${MESOS[month]} ${year}</div><div class="v ${cls(mc)}">${sgn(mc)}</div><div class="s">extres del mes</div></div>`;
-  $('tol').onchange = e => { cfg.tol = Math.max(0, +e.target.value || 0); saveCfg(); render(); };
+  $('tol').onchange = e => { cfg.tol = Math.max(0, +e.target.value || 0); cfg.tolSet = true; saveCfg(); render(); };
   $('vacA').onchange = e => { cfg.vac[year] = +e.target.value || 0; saveCfg(); render(); };
   $('planOut').innerHTML = `Saldo després: <b class="${cls(left)}">${fmtH(left)}</b>${left < 0 ? ' (no hi ha prou extres)' : ''}`;
 }
