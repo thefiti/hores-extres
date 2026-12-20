@@ -52,7 +52,7 @@ table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
 <header>
   <h1>Control d'hores extres</h1>
   <select id="year"></select>
-  <span class="tag" id="upd"></span><span class="tag">versió 20261220-8</span>
+  <span class="tag" id="upd"></span><span class="tag">versió 20261220-9</span>
   <button id="sign" title="Mostra els dies/setmanes/mes amb el signe de l'Excel (negatiu = hores extres)"></button>
   <button id="syn" title="Demana a GitHub que sincronitzi amb Holded ara mateix">Sincronitzar ara</button>
   <button id="csv">Exportar a Excel (CSV)</button>
@@ -77,8 +77,8 @@ table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
 </main>
 </div>
 <script type="module">
-import { decryptJSON } from './crypto.mjs?v=20261220-8';
-import { FESTIUS, dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs?v=20261220-8';
+import { decryptJSON } from './crypto.mjs?v=20261220-9';
+import { FESTIUS, dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs?v=20261220-9';
 const $ = id => document.getElementById(id);
 const MESOS = ['Gener','Febrer','Març','Abril','Maig','Juny','Juliol','Agost','Setembre','Octubre','Novembre','Desembre'];
 const DIES = ['Dg','Dl','Dt','Dc','Dj','Dv','Ds'];
@@ -119,7 +119,7 @@ async function syncNow() {
     const t0 = Date.now(), oldUpd = data.updated;
     msg('Sync: demanant…');
     const r = await gh('/actions/workflows/sync.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { full: 'false' } }) });
-    if (r.status === 401 || r.status === 403 || r.status === 404) { localStorage.removeItem(GH); msg('Sync: testimoni no vàlid o sense permís'); $('synbox').classList.remove('hide'); return; }
+    if (r.status === 401 || r.status === 403 || r.status === 404) { localStorage.removeItem(GH); msg('Sync: testimoni rebutjat (error ' + r.status + ')'); $('synbox').classList.remove('hide'); return; }
     if (!r.ok) { msg('Sync: error ' + r.status); return; }
     for (let i = 0; i < 40; i++) {            // espera que l'execució acabi (~1 min) i que Pages publiqui (~1-2 min)
       await sleep(10000); msg('Sync: en curs… ' + Math.round((Date.now() - t0) / 1000) + ' s');
