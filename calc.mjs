@@ -14,7 +14,8 @@ export const dayCredit = (d, std = 6, tol = 0) => {
   if (d.type === 'permis' || d.type === 'recuperat') return frac >= 1 ? -std : (w > 0 ? w - std : -std * frac); // dia sencer de permís: resta std h (s'ignora un possible fitxatge)
   if (d.type === 'vacances' || d.type === 'lliure' || d.type === 'altres') return frac < 1 ? (w > 0 ? w - std * (1 - frac) : 0) : 0;
   if (d.in === 0 && d.out === 0 && d.worked == null) return -std; // Excel: 0:00-0:00 = dia recuperat
-  const c = w - std; return Math.abs(c) <= tol + 1e-9 ? 0 : c; // tolerància: diferències petites no compten
+  const c = w - std; return d.src === 'holded' && Math.abs(c) <= tol + 1e-9 ? 0 : c; // només als fitxatges de Holded; l'Excel ja ve arrodonit
+  // // tolerància: diferències petites no compten
 };
 export const merged = (data, overrides = {}) => {
   const out = {};
