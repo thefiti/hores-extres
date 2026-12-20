@@ -48,3 +48,10 @@ export const fmtH = h => {
 };
 export const hhmm = h => { const H = Math.floor(h + 1e-9), M = Math.round((h - H) * 60); return String(M === 60 ? H + 1 : H).padStart(2, '0') + ':' + String(M === 60 ? 0 : M).padStart(2, '0'); };
 export const parseHM = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? +m[1] + +m[2] / 60 : null; };
+
+// Festius (Catalunya, només informatius: no canvien cap hora). Holded no els retorna per API. Els locals no hi són.
+export const FESTIUS = {
+  '2025-01-01':"Cap d'Any",'2025-01-06':'Reis','2025-04-18':'Divendres Sant','2025-04-21':'Dilluns de Pasqua','2025-05-01':'Festa del Treball','2025-06-24':'Sant Joan','2025-08-15':"L'Assumpció",'2025-09-11':'Diada de Catalunya','2025-10-13':'Pont del 12 d\'octubre','2025-12-08':'La Immaculada','2025-12-25':'Nadal','2025-12-26':'Sant Esteve',
+  '2026-01-01':"Cap d'Any",'2026-01-06':'Reis','2026-04-03':'Divendres Sant','2026-04-06':'Dilluns de Pasqua','2026-05-01':'Festa del Treball','2026-06-24':'Sant Joan','2026-08-15':"L'Assumpció",'2026-09-11':'Diada de Catalunya','2026-10-12':'Festa Nacional','2026-12-08':'La Immaculada','2026-12-25':'Nadal','2026-12-26':'Sant Esteve',
+  '2027-01-01':"Cap d'Any",'2027-01-06':'Reis','2027-03-26':'Divendres Sant','2027-03-29':'Dilluns de Pasqua','2027-06-24':'Sant Joan','2027-10-12':'Festa Nacional','2027-11-01':'Tots Sants','2027-12-06':'Dia de la Constitució','2027-12-08':'La Immaculada'
+};
