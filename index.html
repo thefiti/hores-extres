@@ -26,7 +26,7 @@ button{cursor:pointer}button.p{background:var(--acc);color:#fff;border-color:var
 table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line)}
 th,td{padding:5px 8px;text-align:left;border-bottom:1px solid var(--line)}th{background:#f0f2f6;font-size:12px;color:var(--mut)}
 td input{width:62px;padding:3px 5px}td input.l{width:48px}
-tr.miss td{background:var(--warn)}tr.rec td{background:#d9b8ff}tr.lli td{background:#c6e8a0}tr.fes td{background:#f6c4c4}tr.alt td{background:#cfe2f3}
+
 td.n{font-variant-numeric:tabular-nums;font-weight:600}.tag{font-size:11px;color:var(--mut)}
 tfoot td{font-weight:650;background:#f0f2f6}
 .box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:16px}
@@ -34,6 +34,7 @@ tfoot td{font-weight:650;background:#f0f2f6}
 table.wk{font-size:13px}table.wk thead tr:first-child th{background:#dfe6f5;color:#1c2430;font-size:13px}
 table.wk td{padding:2px 6px}table.wk select{padding:2px;max-width:92px;font-size:12px}
 table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
+table.wk tbody tr.miss td{background-color:var(--warn)}table.wk tbody tr.rec td{background-color:#d9b8ff}table.wk tbody tr.lli td{background-color:#c6e8a0}table.wk tbody tr.fes td{background-color:#f6c4c4}table.wk tbody tr.alt td{background-color:#cfe2f3}
 .mtot{font-size:17px;padding:10px 0 20px}#tabs button{padding:4px 10px}.hide{display:none}
 .abs{font-size:11px;color:#555}tr.alt{background:#eef0f3}
 </style>
@@ -52,7 +53,7 @@ table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
 <header>
   <h1>Control d'hores extres</h1>
   <select id="year"></select>
-  <span class="tag" id="upd"></span><span class="tag">versió 20261220-10</span>
+  <span class="tag" id="upd"></span><span class="tag">versió 20261220-11</span>
   <button id="sign" title="Mostra els dies/setmanes/mes amb el signe de l'Excel (negatiu = hores extres)"></button>
   <button id="syn" title="Demana a GitHub que sincronitzi amb Holded ara mateix">Sincronitzar ara</button>
   <button id="csv">Exportar a Excel (CSV)</button>
@@ -77,8 +78,8 @@ table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
 </main>
 </div>
 <script type="module">
-import { decryptJSON } from './crypto.mjs?v=20261220-10';
-import { FESTIUS, dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs?v=20261220-10';
+import { decryptJSON } from './crypto.mjs?v=20261220-11';
+import { FESTIUS, dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs?v=20261220-11';
 const $ = id => document.getElementById(id);
 const MESOS = ['Gener','Febrer','Març','Abril','Maig','Juny','Juliol','Agost','Setembre','Octubre','Novembre','Desembre'];
 const DIES = ['Dg','Dl','Dt','Dc','Dj','Dv','Ds'];
