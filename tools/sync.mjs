@@ -55,6 +55,7 @@ const mad = iso => {
 };
 const EXCEL_UNTIL = '2027-01-01'; // abans d'aquesta data mana l'Excel; Holded només des d'aquí
 const data = await decryptJSON(JSON.parse(readFileSync('data.enc.json', 'utf8')), PASS);
+const before = JSON.stringify(data);
 const byDay = {};
 for (const e of entries) {
   if (!e.start_at || !e.end_at) continue; // fitxatge obert
@@ -95,6 +96,8 @@ if (employeeId) {
     console.log('Absències sincronitzades:', JSON.stringify(cnt));
   }
 }
+data.abs = Object.fromEntries(Object.entries(data.abs || {}).sort());
+if (JSON.stringify(data) === before) { console.log('Sense canvis a Holded: no es publica res.'); process.exit(0); }
 data.updated = new Date().toISOString();
 writeFileSync('data.enc.json', JSON.stringify(await encryptJSON(data, PASS)));
 console.log(`Sincronitzats ${n} dies des de ${since}.`);
