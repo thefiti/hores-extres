@@ -53,7 +53,7 @@ table.wk tbody tr.miss td{background-color:var(--warn)}table.wk tbody tr.rec td{
 <header>
   <h1>Control d'hores extres</h1>
   <select id="year"></select>
-  <span class="tag" id="upd"></span><span class="tag">versió 20261220-12</span>
+  <span class="tag" id="upd"></span><span class="tag">versió 20261220-13</span>
   <button id="sign" title="Mostra els dies/setmanes/mes amb el signe de l'Excel (negatiu = hores extres)"></button>
   <button id="syn" title="Demana a GitHub que sincronitzi amb Holded ara mateix">Sincronitzar ara</button>
   <button id="csv">Exportar a Excel (CSV)</button>
@@ -89,7 +89,7 @@ const TODAY = new Date().toISOString().slice(0, 10);
 const CFG = 'ho-cfg', cfg = JSON.parse(localStorage.getItem(CFG) || '{}');
 cfg.vac ||= {}; cfg.tol = 0;
 const saveCfg = () => localStorage.setItem(CFG, JSON.stringify(cfg));
-const poolAllow = y => cfg.vac[y] ?? data.allowance[y] ?? data.allowance[y - 1] ?? 23;
+const poolAllow = y => (y >= 2027 ? undefined : cfg.vac[y]) ?? data.allowance[y] ?? data.allowance[y - 1] ?? 23;
 const poolAvail = (ds, y) => poolAllow(y) + (y > 2025 ? poolAvail(ds, y - 1) - freeUsed(data, ds, y - 1) : 0);
 const save = () => localStorage.setItem(OV, JSON.stringify(overrides));
 const cls = v => v > 0.001 ? 'pos' : v < -0.001 ? 'neg' : '';
@@ -136,6 +136,14 @@ async function syncNow() {
 $('syn').onclick = syncNow;
 $('ghno').onclick = () => $('synbox').classList.add('hide');
 $('ghok').onclick = () => { const v = $('ght').value.trim(); if (!v) return; localStorage.setItem(GH, v); $('ght').value = ''; $('synbox').classList.add('hide'); syncNow(); };
+
+setInterval(async () => {   // refresca sol les dades noves (Holded -> GitHub -> aquí) mentre la pàgina és oberta
+  if (!data || document.activeElement?.matches?.('input,select')) return;
+  try {
+    const d = await decryptJSON(await (await fetch('data.enc.json?' + Date.now(), { cache: 'no-store' })).json(), $('pw').value);
+    if (d.updated !== data.updated) { data = d; $('upd').textContent = 'Sync: ' + new Date(data.updated).toLocaleString('ca'); render(); }
+  } catch {}
+}, 300000);
 $('show').onchange = e => $('pw').type = e.target.checked ? 'text' : 'password';
 $('go').onclick = unlock; $('pw').onkeydown = e => e.key === 'Enter' && unlock();
 $('year').onchange = e => { year = +e.target.value; render(); };
@@ -152,7 +160,8 @@ $('bk').onclick = () => {
   a.download = 'canvis-hores.json'; a.click();
 };
 
-const days = () => merged(data, overrides);
+const LOCK = k => k >= '2027-01-01'; // 2027 en endavant: només lectura, tot ve de Holded
+const days = () => merged(data, Object.fromEntries(Object.entries(overrides).filter(([k]) => !LOCK(k))));
 function monthCredit(ds, y, m) {
   let t = 0; const p = `${y}-${String(m + 1).padStart(2, '0')}`;
   for (const [k, d] of Object.entries(ds)) if (k.startsWith(p)) t += dayCredit(d, data.std, data.tol);
@@ -167,7 +176,7 @@ function cards() {
   let vPlan = 0; for (const [k, d] of Object.entries(ds)) if (+k.slice(0, 4) === year && (d.type === 'vacances' || d.type === 'lliure') && (k > TODAY || d.absStatus === 'pending')) vPlan += d.frac ?? 1;
   $('cards').innerHTML = `
    <div class="card"><div class="l">Hores extres pendents de gaudir (${year})</div><div class="v ${cls(bal)}">${fmtH(bal)}</div><div class="s"><b>${n(bal / data.std)} dies</b> de ${data.std}h per demanar<br>Si no es gaudeixen, passen a l'any següent</div></div>
-   <div class="card"><div class="l">Dies de vacances pendents (${year})</div><div class="v">${n(avail - used)}</div><div class="s">de ${n(avail)} dies (<input id="vacA" type="number" step="0.5" value="${poolAllow(year)}" style="width:50px">${carry ? ' + ' + n(carry) + ' de l\'any anterior' : ''}): gastats ${n(used - vPlan)} · planificats ${n(vPlan)}<br>els no gastats passen a l'any següent</div></div>
+   <div class="card"><div class="l">Dies de vacances pendents (${year})</div><div class="v">${n(avail - used)}</div><div class="s">de ${n(avail)} dies (<input id="vacA" ${year >= 2027 ? 'disabled' : ''} type="number" step="0.5" value="${poolAllow(year)}" style="width:50px">${carry ? ' + ' + n(carry) + ' de l\'any anterior' : ''}): gastats ${n(used - vPlan)} · planificats ${n(vPlan)}<br>els no gastats passen a l'any següent</div></div>
    <div class="card"><div class="l">${MESOS[month]} ${year}</div><div class="v ${cls(mc)}">${sgn(mc)}</div><div class="s">extres del mes</div></div>`;
   $('vacA').onchange = e => { cfg.vac[year] = +e.target.value || 0; saveCfg(); render(); };
   $('planOut').innerHTML = `Saldo després: <b class="${cls(left)}">${fmtH(left)}</b>${left < 0 ? ' (no hi ha prou extres)' : ''}`;
@@ -204,11 +213,11 @@ function table(ds) {
       const typ = r?.type || '', miss = !r && key <= TODAY;
       const c = miss ? 'miss' : typ === 'recuperat' || typ === 'permis' ? 'rec' : typ === 'lliure' || typ === 'vacances' ? 'lli' : typ === 'festiu' ? 'fes' : typ === 'altres' ? 'alt' : (FESTIUS[key] ? 'fes' : '');
       return `<tr class="${c}" data-k="${key}"><td>${DIES[wd]}</td><td>${pad(d)}/${pad(month + 1)}</td>
-       <td><input data-f="in" value="${r && r.in != null && !typ ? hhmm(r.in) : ''}" placeholder="--:--"></td>
-       <td><input data-f="out" value="${r && r.out != null && !typ ? hhmm(r.out) : ''}" placeholder="--:--"></td>
-       <td><input class="l" data-f="lunch" value="${r?.lunch ? +r.lunch.toFixed(2) : ''}" placeholder="0"></td>
+       <td><input data-f="in" ${LOCK(key) ? 'disabled' : ''} value="${r && r.in != null && !typ ? hhmm(r.in) : ''}" placeholder="--:--"></td>
+       <td><input data-f="out" ${LOCK(key) ? 'disabled' : ''} value="${r && r.out != null && !typ ? hhmm(r.out) : ''}" placeholder="--:--"></td>
+       <td><input class="l" data-f="lunch" ${LOCK(key) ? 'disabled' : ''} value="${r?.lunch ? +r.lunch.toFixed(2) : ''}" placeholder="0"></td>
        <td class="n ${cs(cr)}">${r || typ ? sg(cr) : ''}</td>
-       <td><select data-f="type" title="${r?.abs ? 'Absència de Holded: ' + r.absName : r?.src === 'holded' ? 'Fitxatge de Holded' : ''}">${TYPES.map(([v, t]) => `<option value="${v}" ${(v === typ || (v === 'permis' && typ === 'recuperat') || (v === 'vacances' && typ === 'lliure')) ? 'selected' : ''}>${v ? t : (FESTIUS[key] ? '🎉 Festiu' : r?.src === 'holded' ? '● Holded' : '·')}</option>`).join('')}</select>${FESTIUS[key] ? `<div class="abs">🎉 Festiu: ${FESTIUS[key]}</div>` : ''}${r?.legacyRec ? '<div class="abs">⚠ recuperat a l\'Excel, sense permís a Holded (no compta)</div>' : ''}${r?.abs && r.type === 'permis' && r.in != null && r.out > r.in ? '<div class="abs">⚠ té fitxatge: no es té en compte</div>' : ''}${r?.abs ? `<div class="abs">● ${r.absName}${r.frac < 1 ? ' (' + r.frac + ' d)' : ''}${r.absStatus === 'pending' ? ' · pendent' : ''}</div>` : ''}</td></tr>`;
+       <td><select data-f="type" ${LOCK(key) ? 'disabled' : ''} title="${r?.abs ? 'Absència de Holded: ' + r.absName : r?.src === 'holded' ? 'Fitxatge de Holded' : ''}">${TYPES.map(([v, t]) => `<option value="${v}" ${(v === typ || (v === 'permis' && typ === 'recuperat') || (v === 'vacances' && typ === 'lliure')) ? 'selected' : ''}>${v ? t : (FESTIUS[key] ? '🎉 Festiu' : r?.src === 'holded' ? '● Holded' : '·')}</option>`).join('')}</select>${FESTIUS[key] ? `<div class="abs">🎉 Festiu: ${FESTIUS[key]}</div>` : ''}${r?.legacyRec ? '<div class="abs">⚠ recuperat a l\'Excel, sense permís a Holded (no compta)</div>' : ''}${r?.abs && r.type === 'permis' && r.in != null && r.out > r.in ? '<div class="abs">⚠ té fitxatge: no es té en compte</div>' : ''}${r?.abs ? `<div class="abs">● ${r.absName}${r.frac < 1 ? ' (' + r.frac + ' d)' : ''}${r.absStatus === 'pending' ? ' · pendent' : ''}</div>` : ''}</td></tr>`;
     }).join('');
     tot += wt;
     return `<table class="wk"><thead><tr><th colspan="7">Setmana ${wi + 1}</th></tr>
@@ -216,7 +225,7 @@ function table(ds) {
       <tbody>${rows}</tbody><tfoot><tr><td colspan="5">Total</td><td class="n ${cs(wt)}">${sg(wt)}</td><td></td></tr></tfoot></table>`;
   }).join('');
   $('mtot').innerHTML = `Total mes: <b class="${cs(tot)}">${sg(tot)}</b>`;
-  $('mt').textContent = MESOS[month] + ' ' + year;
+  $('mt').textContent = MESOS[month] + ' ' + year + (year >= 2027 ? ' · només lectura (dades de Holded)' : '');
   $('weeks').querySelectorAll('tr[data-k]').forEach(tr => tr.querySelectorAll('input,select').forEach(el => el.onchange = () => {
     const k = tr.dataset.k, g = f => tr.querySelector(`[data-f=${f}]`).value, base = ds[k] || {};
     const o = { ...(overrides[k] || {}) }, type = g('type');

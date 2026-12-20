@@ -69,6 +69,8 @@ for (const [date, ss] of Object.entries(byDay)) {
   if (date < EXCEL_UNTIL) continue;
   data.days[date] = { in: r4(inn), out: r4(out), lunch: r4(Math.max(0, out - inn - worked)), src: 'holded' }; n++;
 }
+// Canvis a Holded: un fitxatge esborrat o corregit no es queda a la web (només dins la finestra sincronitzada i des del 2027)
+for (const k of Object.keys(data.days)) if (k >= EXCEL_UNTIL && k >= since && data.days[k].src === 'holded' && !byDay[k]) { delete data.days[k]; n++; }
 // Absències (API v2 time-offs). Cal l'abast team:time-off.read al testimoni.
 if (employeeId) {
   const ta = await all(`/employees/${employeeId}/time-offs`, { start_date_from: EXCEL_UNTIL, start_date_to: '2028-12-31', limit: 200 });
