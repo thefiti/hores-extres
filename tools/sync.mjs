@@ -53,6 +53,7 @@ const mad = iso => {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(iso)).map(x => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, h: +p.hour + +p.minute / 60 };
 };
+const EXCEL_UNTIL = '2027-01-01'; // abans d'aquesta data mana l'Excel; Holded només des d'aquí
 const data = await decryptJSON(JSON.parse(readFileSync('data.enc.json', 'utf8')), PASS);
 const byDay = {};
 for (const e of entries) {
@@ -65,11 +66,12 @@ const r4 = v => Math.round(v * 60) / 60; let n = 0;
 for (const [date, ss] of Object.entries(byDay)) {
   ss.sort((x, y) => x[0] - y[0]);
   const inn = ss[0][0], out = Math.max(...ss.map(x => x[1])), worked = ss.reduce((t, x) => t + x[1] - x[0], 0);
+  if (date < EXCEL_UNTIL) continue;
   data.days[date] = { in: r4(inn), out: r4(out), lunch: r4(Math.max(0, out - inn - worked)), src: 'holded' }; n++;
 }
 // Absències (API v2 time-offs). Cal l'abast team:time-off.read al testimoni.
 if (employeeId) {
-  const ta = await all(`/employees/${employeeId}/time-offs`, { start_date_from: '2026-01-01', start_date_to: '2027-12-31', limit: 200 });
+  const ta = await all(`/employees/${employeeId}/time-offs`, { start_date_from: EXCEL_UNTIL, start_date_to: '2028-12-31', limit: 200 });
   if (ta.status !== 200) console.log('ABSÈNCIES no disponibles ->', ta.status, ta.err, '(cal el permís team:time-off.read)');
   else {
     const abs = {}, cnt = {}; const pd = s => { const [y, m, d] = s.split('-'); return Date.UTC(+y, +m - 1, +d); };
@@ -87,7 +89,7 @@ if (employeeId) {
     console.log('Peticions (tipus|estat|dies: quantitat):', JSON.stringify(hist));
     const wa = await all('/employees/time-offs', { start_date_from: '2026-01-01', start_date_to: '2027-12-31', limit: 200 });
     if (wa.status === 200) { const wh = {}; for (const it of wa.rows) if (!it.employee_id) { const key = `${it.time_off_type_name}|${it.days}d`; wh[key] = (wh[key] || 0) + 1; } console.log('Peticions de centre (sense empleat):', JSON.stringify(wh), 'total llegides', wa.rows.length); } else console.log('time-offs globals ->', wa.status, wa.err);
-    data.abs = abs; data.absYears = [2026, 2027];
+    data.abs = abs; data.absYears = [2027, 2028];
     console.log('Absències sincronitzades:', JSON.stringify(cnt));
   }
 }
