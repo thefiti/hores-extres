@@ -55,7 +55,7 @@ table.wk tbody tr.today td{box-shadow:inset 0 3px #1d4ed8,inset 0 -3px #1d4ed8;f
 <header>
   <h1>Control d'hores extres</h1>
   <select id="year"></select>
-  <span class="tag" id="upd"></span><span class="tag">versió 20261222-1</span>
+  <span class="tag" id="upd"></span><span class="tag">versió 20261222-2</span>
   <button id="sign" hidden title="Mostra els dies/setmanes/mes amb el signe de l'Excel (negatiu = hores extres)"></button>
   <button id="syn" title="Demana a GitHub que sincronitzi amb Holded ara mateix">Sincronitzar ara</button>
   <button id="csv" hidden>Exportar a Excel (CSV)</button>
@@ -65,6 +65,10 @@ table.wk tbody tr.today td{box-shadow:inset 0 3px #1d4ed8,inset 0 -3px #1d4ed8;f
 <main>
   <div id="synbox" class="card hide" style="margin-bottom:12px"><b>Sincronitzar ara</b><div class="s">Cal un testimoni de GitHub (<i>fine-grained</i>) només per a aquest repositori, amb el permís <b>Actions: Read and write</b>. Es desa només en aquest navegador.<br><input id="ght" type="password" placeholder="github_pat_…" style="width:320px"> <button id="ghok">Desar i sincronitzar</button> <button id="ghno">Cancel·la</button></div></div>
   <div class="cards" id="cards"></div>
+  <div class="row" id="tabs"></div>
+  <div class="row"><b id="mt" style="font-size:18px"></b><span class="tag">Groc = dia laborable sense fitxatge · lila = permís que no descompta · verd = vacances · vermell = festiu · blau = altres absències. Els canvis es guarden en aquest navegador.</span></div>
+  <div class="weeks" id="weeks"></div>
+  <div class="mtot" id="mtot"></div>
   <div class="box">
     <b>Planificador de recuperació</b>
     <div class="row" style="margin:8px 0 0">
@@ -73,15 +77,11 @@ table.wk tbody tr.today td{box-shadow:inset 0 3px #1d4ed8,inset 0 -3px #1d4ed8;f
     </div>
   </div>
   <div class="chart"><svg id="chart" viewBox="0 0 720 150" preserveAspectRatio="none"></svg></div>
-  <div class="row" id="tabs"></div>
-  <div class="row"><b id="mt" style="font-size:18px"></b><span class="tag">Groc = dia laborable sense fitxatge · vermell = permís que no descompta · blau = vacances · gris = altres absències (de Holded). Els canvis es guarden en aquest navegador.</span></div>
-  <div class="weeks" id="weeks"></div>
-  <div class="mtot" id="mtot"></div>
 </main>
 </div>
 <script type="module">
-import { decryptJSON } from './crypto.mjs?v=20261222-1';
-import { FESTIUS, dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs?v=20261222-1';
+import { decryptJSON } from './crypto.mjs?v=20261222-2';
+import { FESTIUS, dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs?v=20261222-2';
 const $ = id => document.getElementById(id);
 const MESOS = ['Gener','Febrer','Març','Abril','Maig','Juny','Juliol','Agost','Setembre','Octubre','Novembre','Desembre'];
 const DIES = ['Dg','Dl','Dt','Dc','Dj','Dv','Ds'];
