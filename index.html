@@ -36,7 +36,9 @@ table.wk td{padding:2px 6px}table.wk select{padding:2px;max-width:92px;font-size
 table.wk tbody tr:nth-child(odd) td{background-color:rgba(0,0,0,.015)}
 table.wk tbody tr.miss td{background-color:var(--warn)}table.wk tbody tr.rec td{background-color:#d9b8ff}table.wk tbody tr.lli td{background-color:#c6e8a0}table.wk tbody tr.fes td{background-color:#f6c4c4}table.wk tbody tr.alt td{background-color:#cfe2f3}
 .mtot{font-size:17px;padding:10px 0 20px}#tabs button{padding:4px 10px}.hide{display:none}
-.abs{font-size:11px;color:#555}tr.alt{background:#eef0f3}
+.abs{font-size:11px;color:#555}
+table.wk tbody tr.today td{box-shadow:inset 0 3px #1d4ed8,inset 0 -3px #1d4ed8;font-weight:700}
+.avui{display:inline-block;background:#1d4ed8;color:#fff;font-size:10px;font-weight:700;border-radius:4px;padding:1px 5px}tr.alt{background:#eef0f3}
 </style>
 </head>
 <body>
@@ -53,7 +55,7 @@ table.wk tbody tr.miss td{background-color:var(--warn)}table.wk tbody tr.rec td{
 <header>
   <h1>Control d'hores extres</h1>
   <select id="year"></select>
-  <span class="tag" id="upd"></span><span class="tag">versió 20261220-15</span>
+  <span class="tag" id="upd"></span><span class="tag">versió 20261222-1</span>
   <button id="sign" hidden title="Mostra els dies/setmanes/mes amb el signe de l'Excel (negatiu = hores extres)"></button>
   <button id="syn" title="Demana a GitHub que sincronitzi amb Holded ara mateix">Sincronitzar ara</button>
   <button id="csv" hidden>Exportar a Excel (CSV)</button>
@@ -78,14 +80,14 @@ table.wk tbody tr.miss td{background-color:var(--warn)}table.wk tbody tr.rec td{
 </main>
 </div>
 <script type="module">
-import { decryptJSON } from './crypto.mjs?v=20261220-12';
-import { FESTIUS, dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs?v=20261220-12';
+import { decryptJSON } from './crypto.mjs?v=20261222-1';
+import { FESTIUS, dayCredit, merged, balance, freeUsed, fmtH, hhmm, parseHM } from './calc.mjs?v=20261222-1';
 const $ = id => document.getElementById(id);
 const MESOS = ['Gener','Febrer','Març','Abril','Maig','Juny','Juliol','Agost','Setembre','Octubre','Novembre','Desembre'];
 const DIES = ['Dg','Dl','Dt','Dc','Dj','Dv','Ds'];
 const OV = 'ho-overrides';
 let data, overrides = JSON.parse(localStorage.getItem(OV) || '{}'), year, month = new Date().getMonth();
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = new Date().toLocaleDateString('sv-SE'); // data local, no UTC
 const CFG = 'ho-cfg', cfg = JSON.parse(localStorage.getItem(CFG) || '{}');
 cfg.vac ||= {}; cfg.tol = 0;
 const saveCfg = () => localStorage.setItem(CFG, JSON.stringify(cfg));
@@ -106,7 +108,11 @@ async function unlock() {
   year = ys.includes(new Date().getFullYear()) ? new Date().getFullYear() : ys.at(-1);
   $('year').innerHTML = ys.map(y => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('');
   $('upd').textContent = 'Sync: ' + new Date(data.updated).toLocaleString('ca');
+  month = new Date().getMonth();
   render();
+  // porta la vista a avui (o al següent dia laborable si avui és cap de setmana)
+  const rows = [...$('weeks').querySelectorAll('tr[data-k]')];
+  (rows.find(r => r.dataset.k >= TODAY) || rows.at(-1))?.scrollIntoView({ block: 'center' });
 }
 
 const GH = 'ho-gh', REPO = 'thefiti/hores-extres';
@@ -213,7 +219,7 @@ function table(ds) {
       const r = ds[key], cr = r ? dayCredit(r, data.std, data.tol) : 0; wt += cr;
       const typ = r?.type || '', miss = !r && key <= TODAY;
       const c = miss ? 'miss' : typ === 'recuperat' || typ === 'permis' ? 'rec' : typ === 'lliure' || typ === 'vacances' ? 'lli' : typ === 'festiu' ? 'fes' : typ === 'altres' ? 'alt' : (FESTIUS[key] ? 'fes' : '');
-      return `<tr class="${c}" data-k="${key}"><td>${DIES[wd]}</td><td>${pad(d)}/${pad(month + 1)}</td>
+      return `<tr class="${c}${key === TODAY ? ' today' : ''}" data-k="${key}"><td>${DIES[wd]}</td><td>${pad(d)}/${pad(month + 1)}${key === TODAY ? ' <span class="avui">AVUI</span>' : ''}</td>
        <td><input data-f="in" ${LOCK(key) ? 'disabled' : ''} value="${r && r.in != null && !typ ? hhmm(r.in) : ''}" placeholder="--:--"></td>
        <td><input data-f="out" ${LOCK(key) ? 'disabled' : ''} value="${r && r.out != null && !typ ? hhmm(r.out) : ''}" placeholder="--:--"></td>
        <td><input class="l" data-f="lunch" ${LOCK(key) ? 'disabled' : ''} value="${r?.lunch ? +r.lunch.toFixed(2) : ''}" placeholder="0"></td>
